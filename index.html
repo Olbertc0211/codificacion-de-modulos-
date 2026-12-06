@@ -6,9 +6,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Suplementor</title>
+    <meta
+        name="description"
+        content="Explora suplementos deportivos, encuentra productos por categoría y gestiona el catálogo Suplementor.">
 
-    <link rel="stylesheet" href="estilo.css">
+    <title>Suplementor | Suplementos deportivos</title>
+
+    <link rel="stylesheet" href="estilo.css?v=20261206-catalog-filters">
 
     <!-- Font Awesome -->
     <link rel="stylesheet"
@@ -60,8 +64,8 @@
 
         <p>
 
-            Administra productos, inventario, usuarios y ventas
-            desde un solo lugar de forma rápida, moderna y segura.
+        Explora suplementos, encuentra opciones para tus objetivos
+        y administra el catálogo desde un solo lugar.
 
         </p>
 
@@ -130,6 +134,24 @@
 
         </div>
 
+        <div class="box" role="button" tabindex="0" onclick="mostrarRecomendaciones()" onkeydown="if(event.key === 'Enter' || event.key === ' ') mostrarRecomendaciones()">
+
+            <i class="fa-solid fa-wand-magic-sparkles icon"></i>
+
+            <div>
+
+                <h3>Recomendaciones</h3>
+
+                <p>
+
+                    Encuentra productos según lo que buscas.
+
+                </p>
+
+            </div>
+
+        </div>
+
     </div>
 <div class="redes">
 
@@ -176,7 +198,7 @@
 
         </a>
 
-        <a href="#" onclick="mostrarUsuarios()">
+        <a href="#" id="usersLink" class="hidden" onclick="mostrarUsuarios()">
 
             <i class="fa-solid fa-users"></i>
 
@@ -184,11 +206,19 @@
 
         </a>
 
-        <a href="#" onclick="mostrarReportes()">
+        <a href="#" id="reportsLink" class="hidden" onclick="mostrarReportes()">
 
             <i class="fa-solid fa-chart-column"></i>
 
             Reportes
+
+        </a>
+
+        <a href="#" id="accountLink" class="hidden" onclick="mostrarCuenta()">
+
+            <i class="fa-solid fa-user-gear"></i>
+
+            Mi cuenta
 
         </a>
 
@@ -202,6 +232,27 @@
 
     </nav>
 
+</section>
+
+<section class="featured-section" aria-labelledby="featuredTitle">
+    <div class="featured-heading">
+        <div>
+            <p class="featured-eyebrow">Descubre Suplementor</p>
+            <h2 id="featuredTitle">Destacados y novedades</h2>
+        </div>
+        <button type="button" class="featured-catalog-link" onclick="mostrarProductos()">Ver catálogo</button>
+    </div>
+    <div class="featured-carousel">
+        <button type="button" class="carousel-control" aria-label="Ver productos anteriores" onclick="desplazarDestacados(-1)">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <div id="featuredProducts" class="featured-track" aria-live="polite">
+            <p>Cargando productos destacados...</p>
+        </div>
+        <button type="button" class="carousel-control" aria-label="Ver productos siguientes" onclick="desplazarDestacados(1)">
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+    </div>
 </section>
 
 <!--=====================================
@@ -233,6 +284,80 @@
 </div>
 
 <!--=====================================
+          MODAL MI CUENTA
+======================================-->
+
+<div id="cuentaModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tituloCuenta">
+
+    <div class="modal-content">
+
+        <button type="button" class="cerrar" aria-label="Cerrar mi cuenta" onclick="cerrarCuenta()">
+
+            <i class="fa-solid fa-xmark"></i>
+
+        </button>
+
+        <i class="fa-solid fa-user-gear login-icon" aria-hidden="true"></i>
+
+        <h2 id="tituloCuenta">Mi cuenta</h2>
+
+        <div id="accountDetails" class="account-details"></div>
+
+        <form id="profileForm" class="api-form">
+            <h3>Datos de la cuenta</h3>
+            <label for="profileName">Nombre</label>
+            <input id="profileName" name="nombre" maxlength="100" autocomplete="name" required>
+
+            <label for="profileEmail">Correo actual o nuevo</label>
+            <input id="profileEmail" name="correo" type="email" maxlength="150" autocomplete="email" required>
+            <p id="pendingEmailMessage" class="role-help"></p>
+
+            <label for="profilePhone">Teléfono</label>
+            <input id="profilePhone" name="telefono" type="tel" maxlength="30" autocomplete="tel">
+
+            <label for="profileCurrentPassword">Contraseña actual para confirmar los cambios</label>
+            <input id="profileCurrentPassword" name="current_password" type="password" autocomplete="current-password" required>
+            <button type="submit">Guardar datos</button>
+            <p class="api-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <form id="recommendationConsentForm" class="api-form">
+            <label class="consent-field">
+                <input id="recommendationConsent" name="acepta_recomendaciones" type="checkbox">
+                Acepto recibir recomendaciones de productos por correo. Puedo retirar este permiso desde Mi cuenta.
+            </label>
+            <button type="submit">Guardar preferencia de correo</button>
+            <p class="api-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <section class="api-form">
+            <h3>Mis pedidos</h3>
+            <div id="myOrdersList"><p>Cargando pedidos...</p></div>
+        </section>
+
+        <form id="changePasswordForm" class="api-form">
+
+            <h3>Cambiar contraseña</h3>
+
+            <label for="currentPassword">Contraseña actual</label>
+            <input id="currentPassword" name="current_password" type="password" autocomplete="current-password" required>
+
+            <label for="newPassword">Nueva contraseña (mínimo 8 caracteres)</label>
+            <input id="newPassword" name="new_password" type="password" minlength="8" autocomplete="new-password" required>
+
+            <label for="confirmPassword">Confirmar nueva contraseña</label>
+            <input id="confirmPassword" name="new_password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+
+            <button type="submit">Actualizar contraseña</button>
+            <p class="api-message" role="status" aria-live="polite"></p>
+
+        </form>
+
+    </div>
+
+</div>
+
+<!--=====================================
           MODAL LOGIN
 ======================================-->
 
@@ -242,11 +367,7 @@
 
         <i class="fa-solid fa-user-lock login-icon"></i>
 
-        <h2 id="tituloLogin">
-
-            Iniciar Sesión
-
-        </h2>
+        <h2 id="tituloLogin">Iniciar Sesión</h2>
 
         <form id="loginForm">
             <label for="email">Correo electrónico</label>
@@ -267,14 +388,66 @@
                 placeholder="Contraseña"
                 required>
 
-            <p id="loginMessage" class="form-message" role="alert" aria-live="assertive"></p>
-
-            <button type="submit">
-
-            Ingresar
-
-            </button>
+            <button type="submit">Ingresar</button>
         </form>
+
+        <form id="registerForm" class="hidden">
+            <label for="registerName">Nombre</label>
+            <input
+                type="text"
+                id="registerName"
+                name="nombre"
+                maxlength="100"
+                autocomplete="name"
+                placeholder="Tu nombre"
+                required>
+
+            <label for="registerEmail">Correo electrónico</label>
+            <input
+                type="email"
+                id="registerEmail"
+                name="correo"
+                maxlength="150"
+                autocomplete="email"
+                placeholder="Correo electrónico"
+                required>
+
+            <label for="registerPassword">Contraseña (mínimo 8 caracteres)</label>
+            <input
+                type="password"
+                id="registerPassword"
+                name="password"
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Contraseña"
+                required>
+
+            <label for="registerPasswordConfirmation">Confirmar contraseña</label>
+            <input
+                type="password"
+                id="registerPasswordConfirmation"
+                name="password_confirmation"
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Confirma tu contraseña"
+                required>
+
+            <label class="consent-field">
+                <input id="registerRecommendationConsent" name="acepta_recomendaciones" type="checkbox">
+                Acepto recibir recomendaciones de productos por correo. Es opcional y puedo cambiarlo después.
+            </label>
+
+            <button type="submit">Crear cuenta de cliente</button>
+        </form>
+
+        <p id="loginMessage" class="form-message" role="alert" aria-live="assertive"></p>
+
+        <button type="button" id="registerToggle" class="auth-toggle" onclick="mostrarRegistroCliente()">
+            ¿No tienes cuenta? Regístrate
+        </button>
+        <button type="button" id="loginToggle" class="auth-toggle hidden" onclick="mostrarInicioSesion()">
+            Ya tengo una cuenta
+        </button>
 
         <button
             type="button"
@@ -300,15 +473,15 @@
 
         <i class="fa-solid fa-circle-check compra-icon"></i>
 
-        <h2>¡Compra Exitosa!</h2>
+        <h2>Estado de tu pedido</h2>
 
         <p>
 
-            🎉 Felicidades por tu compra.
+        Consulta el estado del pago y del envío desde Mi cuenta.
 
             <br><br>
 
-            Gracias por confiar en <strong>Suplementor</strong>.
+        Los pagos se prueban en Mercado Pago sandbox y el envío se gestiona manualmente.
 
         </p>
 
@@ -330,7 +503,7 @@
 
     <div class="modal-content grande">
 
-        <button type="button" class="cerrar" onclick="cerrarUsuarios()">
+        <button type="button" class="cerrar" aria-label="Cerrar gestión de usuarios" onclick="cerrarUsuarios()">
 
             <i class="fa-solid fa-xmark"></i>
 
@@ -378,7 +551,7 @@
 
     <div class="modal-content grande">
 
-        <button type="button" class="cerrar" onclick="cerrarReportes()">
+        <button type="button" class="cerrar" aria-label="Cerrar reportes" onclick="cerrarReportes()">
 
             <i class="fa-solid fa-xmark"></i>
 
@@ -427,13 +600,13 @@
         MODAL INICIO
 ======================================-->
 
-<div id="inicioModal" class="modal hidden">
+<div id="inicioModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inicioTitle">
 
     <div class="modal-content">
 
         <i class="fa-solid fa-house"></i>
 
-        <h2>Bienvenido</h2>
+        <h2 id="inicioTitle">Bienvenido</h2>
 
         <p>
 
@@ -443,23 +616,23 @@
 
         </p>
 
-        <br>
-
-        <ul>
-
-            <li>Productos</li>
-
-            <li>Inventario</li>
-
-            <li>Ventas</li>
-
-            <li>Usuarios</li>
-
-            <li>Reportes</li>
-
-        </ul>
-
-        <br>
+        <div class="welcome-module-list" aria-label="Módulos">
+            <button type="button" class="welcome-module-button" onclick="abrirModuloDesdeInicio('productos')">
+                <i class="fa-solid fa-capsules" aria-hidden="true"></i> Productos
+            </button>
+            <button type="button" class="welcome-module-button" onclick="abrirModuloDesdeInicio('inventario')">
+                <i class="fa-solid fa-warehouse" aria-hidden="true"></i> Inventario
+            </button>
+            <button type="button" class="welcome-module-button" onclick="abrirModuloDesdeInicio('ventas')">
+                <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i> Ventas
+            </button>
+            <button type="button" class="welcome-module-button" onclick="abrirModuloDesdeInicio('usuarios')">
+                <i class="fa-solid fa-users" aria-hidden="true"></i> Usuarios
+            </button>
+            <button type="button" class="welcome-module-button" onclick="abrirModuloDesdeInicio('reportes')">
+                <i class="fa-solid fa-chart-column" aria-hidden="true"></i> Reportes
+            </button>
+        </div>
 
         <button type="button" onclick="cerrarInicio()">
 
@@ -475,7 +648,7 @@
         SCRIPT
 ======================================-->
 
-<script src="script.js?v=20261006"></script>
+<script src="script.js?v=20261206-catalog-filters"></script>
 
 </body>
 

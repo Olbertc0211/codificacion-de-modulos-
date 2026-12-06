@@ -19,12 +19,22 @@ class Sale extends Model
     protected $fillable = [
         "usuario_id",
         "total",
+        "estado_pago",
+        "estado_envio",
+        "direccion_envio",
+        "ciudad_envio",
+        "departamento_envio",
+        "telefono_envio",
+        "costo_envio",
+        "preferencia_pago",
+        "pago_id",
     ];
 
     protected function casts(): array
     {
         return [
             "total" => "decimal:2",
+            "costo_envio" => "decimal:2",
         ];
     }
 

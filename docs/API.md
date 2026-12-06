@@ -1,153 +1,123 @@
-# API REST nativa de Suplementor
+# API web de Suplementor
 
-> Esta referencia corresponde a `api.php` en la raíz, que sigue atendiendo la interfaz actual. La nueva API Laravel paralela usa tokens bearer y sus rutas están en [`laravel-backend/README.md`](../laravel-backend/README.md).
+## API utilizada por la página
 
-## Información general
+La interfaz web (`index.html` y `script.js`) consume la API Laravel 13 en `http://127.0.0.1:8000/api`. La guía de instalación completa, los requisitos de PHP/Composer y las respuestas están en [`laravel-backend/README.md`](../laravel-backend/README.md).
 
-- URL base local: `http://localhost/suplementor/api.php`
-- Formato de respuesta: JSON UTF-8.
-- Los cuerpos de solicitudes POST y PUT deben enviarse como `application/json`.
-- Autenticación: sesión PHP. Después del login, el cliente debe conservar la cookie de sesión (por ejemplo, `PHPSESSID`) y enviarla en las demás solicitudes.
-- Los parámetros de ruta se reciben mediante query string: `?recurso=productos&id=1`.
+Las rutas protegidas requieren el token bearer que entrega el inicio de sesión:
 
-## Códigos HTTP utilizados
-
-| Código | Significado |
-|---|---|
-| `200` | Solicitud atendida |
-| `201` | Registro creado |
-| `400` | JSON inválido o identificador ausente/inválido |
-| `401` | Falta iniciar sesión o las credenciales no son válidas |
-| `403` | El rol no tiene permiso |
-| `404` | Recurso o método no reconocido |
-| `409` | Conflicto, por ejemplo correo duplicado o stock insuficiente |
-| `422` | Datos recibidos no válidos |
-
-## Autenticación
-
-### Iniciar sesión
-
-`POST /api.php?recurso=auth&accion=login`
-
-Solicitud:
-
-```json
-{
-  "correo": "admin@localhost",
-  "password": "contraseña-generada-al-instalar"
-}
+```http
+Authorization: Bearer <token>
+Accept: application/json
+Content-Type: application/json
 ```
 
-La respuesta incluye el usuario sin el hash de contraseña y establece una sesión PHP.
+### Rutas públicas
 
-### Cerrar sesión
+| Método | Ruta | Función |
+|---|---|---|
+| `GET` | `/api/configuracion/checkout` | Consultar costo de envío configurado y moneda. |
+| `GET` | `/api/productos/destacados` | Consultar hasta ocho productos disponibles, primero los elegidos como destacados y luego las novedades. |
+| `POST` | `/api/auth/login` | Iniciar sesión con correo y contraseña. Límite: 5 intentos por minuto. |
+| `POST` | `/api/auth/register` | Crear una cuenta de cliente e iniciar sesión. Límite: 3 intentos por minuto. |
+| `GET` | `/api/auth/email/verify/{user}` | Confirmar un cambio de correo con enlace firmado de un solo uso. Revoca tokens anteriores. |
+| `GET` | `/api/productos` | Consultar el catálogo y el inventario disponible. |
+| `GET` | `/api/productos/{id}` | Consultar un producto. |
 
-`POST /api.php?recurso=auth&accion=logout`
+El catálogo web permite buscar sin distinguir mayúsculas ni tildes por nombre y descripción, filtrar por precio y disponibilidad, y ordenar por fecha, precio o nombre. Estos filtros se aplican en el navegador sobre los productos recibidos de la API; no requieren cambios de base de datos.
 
-Requiere enviar la cookie de sesión creada durante el login.
-
-## Usuarios
-
-Ambas operaciones requieren rol `Administrador`.
-
-### Consultar usuarios
-
-`GET /api.php?recurso=usuarios`
-
-La respuesta contiene usuarios sin el campo de contraseña.
-
-### Crear usuario
-
-`POST /api.php?recurso=usuarios`
+Solicitud de registro:
 
 ```json
 {
   "nombre": "Nombre de ejemplo",
   "correo": "persona@example.com",
-  "password": "clave123",
-  "rol": "Cliente"
+  "password": "minimo-ocho-caracteres",
+  "password_confirmation": "minimo-ocho-caracteres",
+  "acepta_recomendaciones": false
 }
 ```
 
-El nombre, un correo válido y una contraseña de al menos seis caracteres son obligatorios. El rol predeterminado es `Cliente`.
+El correo debe ser único. La aceptación de recomendaciones por correo es opcional; la ruta siempre asigna el rol `Cliente` e ignora cualquier rol enviado por el usuario. La respuesta `201` contiene `token`, `token_type` y `usuario`; la interfaz inicia la sesión automáticamente.
 
-## Productos
-
-Todas las operaciones de productos requieren sesión. Consultar productos está disponible para cualquier usuario autenticado; crear, actualizar y eliminar requieren rol `Administrador`.
-
-### Consultar productos
-
-`GET /api.php?recurso=productos`
-
-### Crear producto
-
-`POST /api.php?recurso=productos`
+Solicitud de inicio de sesión:
 
 ```json
 {
-  "nombre": "Proteína Whey",
-  "descripcion": "Proteína de rápida absorción",
-  "precio": 120000,
-  "stock": 20
+  "correo": "admin@example.com",
+  "password": "contraseña-configurada-localmente"
 }
 ```
 
-### Actualizar producto
+La respuesta incluye `token`, `token_type` y `usuario`. El navegador conserva el token solo durante la sesión de la pestaña y lo elimina al cerrar sesión o al expirar.
 
-`PUT /api.php?recurso=productos&id=1`
+### Rutas para cualquier usuario autenticado
 
-Envía los mismos campos que al crear producto.
+| Método | Ruta | Función |
+|---|---|---|
+| `POST` | `/api/auth/logout` | Revocar el token actual. |
+| `GET` | `/api/auth/me` | Consultar la cuenta autenticada. |
+| `PUT` | `/api/auth/profile` | Actualizar nombre/teléfono o solicitar cambio de correo; requiere contraseña actual. El correo nuevo se activa al confirmar el enlace firmado enviado por SMTP. |
+| `PUT` | `/api/auth/password` | Cambiar la contraseña; requiere la actual y confirmación de la nueva. Revoca las sesiones y pide iniciar de nuevo. |
+| `PUT` | `/api/auth/recomendaciones` | Dar o retirar consentimiento para recomendaciones por correo. |
+| `POST` | `/api/ventas` | Crear pedido con dirección, reservar inventario y crear preferencia en Mercado Pago. |
+| `POST` | `/api/ventas/{id}/pago/confirmar` | Verificar el pago consultando la API de Mercado Pago. |
+| `POST` | `/api/ventas/{id}/pago/actualizar` | Volver a consultar un pago pendiente registrado. |
+| `GET` | `/api/mis-ventas` | Consultar pedidos propios y estados de pago/envío. |
 
-### Eliminar producto
-
-`DELETE /api.php?recurso=productos&id=1`
-
-## Inventario
-
-Actualizar el stock de un producto requiere rol `Administrador`.
-
-`PUT /api.php?recurso=inventario&id=1`
-
-```json
-{
-  "stock": 35
-}
-```
-
-El stock debe ser un entero mayor o igual a cero.
-
-## Ventas
-
-Las operaciones requieren una sesión iniciada.
-
-### Consultar ventas
-
-`GET /api.php?recurso=ventas`
-
-Devuelve el identificador, total, fecha y nombre del cliente de cada venta.
-
-### Registrar venta
-
-`POST /api.php?recurso=ventas`
+El cuerpo de un pedido requiere:
 
 ```json
 {
+  "direccion_envio": "Calle 10 # 20-30",
+  "ciudad_envio": "Bogotá",
+  "departamento_envio": "Cundinamarca",
+  "telefono_envio": "3001234567",
   "productos": [
-    {
-      "producto_id": 1,
-      "cantidad": 2
-    }
+    { "producto_id": 1, "cantidad": 2 }
   ]
 }
 ```
 
-La API consulta los precios actuales en la base de datos, comprueba el stock, registra la venta y sus detalles, y descuenta las unidades disponibles dentro de una transacción. Si el stock no alcanza, devuelve `409` y no confirma la venta.
+El servidor vuelve a consultar precios y stock, calcula el envío desde `SUPLEMENTOR_DELIVERY_FEE`, reserva existencias y crea una preferencia de Checkout Pro. La respuesta `201` contiene la venta y `url_pago`; la interfaz redirige al sitio hospedado de Mercado Pago. La tarjeta nunca se captura en Suplementor. Para confirmar un pago, el servidor consulta directamente a Mercado Pago y valida el identificador, referencia, moneda y monto. Los pedidos rechazados o cancelados liberan la reserva; las reservas pendientes pueden cancelarse desde reportes. En entorno local esto es un flujo sandbox, no una confirmación por webhook.
 
-## Prueba manual en XAMPP
+### Rutas exclusivas para administradores
 
-1. Inicia Apache y MySQL.
-2. Conéctate al MySQL local con MySQL Workbench y abre/ejecuta `base_de_datos.sql`.
-3. Inicia sesión para obtener la cookie de sesión.
-4. Envía solicitudes a `http://localhost/suplementor/api.php` usando una herramienta que permita especificar método, JSON y cookies (por ejemplo, Postman).
+| Método | Ruta | Función |
+|---|---|---|
+| `GET` | `/api/usuarios` | Consultar cuentas y roles; nunca devuelve contraseñas. |
+| `POST` | `/api/usuarios` | Crear una cuenta de cliente, empleado, supervisor o administrador. |
+| `GET` | `/api/usuarios/recomendaciones` | Listar únicamente clientes con consentimiento vigente. |
+| `POST` | `/api/usuarios/{id}/recomendaciones` | Enviar una recomendación manual a un cliente autorizado; requiere SMTP. |
+| `GET` | `/api/ventas` | Consultar ventas registradas. |
+| `PUT` | `/api/ventas/{id}/envio` | Avanzar el pedido por los estados preparando, enviado y entregado, solo tras pago aprobado. |
+| `POST` | `/api/ventas/{id}/cancelar` | Cancelar un pago pendiente y liberar inventario reservado. |
+| `POST` | `/api/productos` | Crear un producto. |
+| `PUT` | `/api/productos/{id}` | Actualizar un producto. |
+| `DELETE` | `/api/productos/{id}` | Eliminar un producto que no esté incluido en ventas. |
+| `PUT` | `/api/inventario/{id}` | Actualizar existencias. |
 
-> Esta API usa sesiones de navegador, no tokens JWT. En Postman se debe conservar la cookie `PHPSESSID` entre solicitudes protegidas.
+La creación y actualización de productos aceptan solicitudes `multipart/form-data` con los campos de catálogo, `destacado` (`0` o `1`) y una imagen opcional JPG/JPEG, PNG o WEBP de máximo 5 MB. En actualización, `eliminar_imagen=1` quita la foto; si se sube una nueva, reemplaza la anterior. La API devuelve `image_url` para la imagen pública.
+
+Para servir las fotos con el backend local, ejecuta una vez `php artisan storage:link` dentro de `laravel-backend`; `APP_URL` debe apuntar a la dirección del servidor Laravel, normalmente `http://127.0.0.1:8000`.
+
+Crear una cuenta:
+
+```json
+{
+  "nombre": "Nombre de ejemplo",
+  "correo": "persona@example.com",
+  "password": "minimo-ocho-caracteres",
+  "rol": "Cliente"
+}
+```
+
+El rol se puede omitir; en ese caso se crea como `Cliente`. Solo un administrador autenticado puede crear cuentas o asignar el rol `Administrador`. Las contraseñas se guardan con hash y no aparecen en las respuestas. Para crear el primer administrador usa el instalador guiado; luego los administradores podrán crear las cuentas adicionales desde **Usuarios**.
+
+Las recomendaciones se envían manualmente desde **Usuarios** solo a clientes que dieron consentimiento. Cada cliente puede retirarlo desde **Mi cuenta**. Configura un proveedor SMTP en `.env`; el modo `log` no envía correos y la API lo informa. La aplicación no envía campañas automáticas.
+
+El envío se gestiona internamente con un costo configurable y estados manuales; no hay integración con transportadora, generación de guías ni rastreo externo. El estado de envío solo se puede avanzar tras pago aprobado.
+
+## API PHP anterior
+
+El backend PHP nativo de la raíz (`api.php`) se conserva como referencia y respaldo del proyecto. **No es la API consumida por la página web actual.** Su autenticación y operaciones antiguas pueden diferir de las rutas Laravel documentadas arriba.

@@ -55,24 +55,96 @@ Si `where.exe php` muestra `C:\xampp\php\php.exe` antes de `C:\php85\php.exe`, m
    El instalador comprueba PHP y extensiones, Composer, instala dependencias, pregunta el correo del administrador y las credenciales locales de MySQL, genera una contraseña administrativa aleatoria y configura `.env`. Luego aplica migraciones y seed, lista rutas y ejecuta pruebas. El seed crea cinco productos de demostración y al administrador. Confirma que `suplementor_laravel` esté vacía antes de continuar.
 
 5. Al finalizar, copia y guarda la contraseña que muestra el instalador. No se puede volver a mostrar y el `.env` no se sube a Git.
-6. Con XAMPP (Apache y MySQL) iniciado, abre una segunda terminal en `laravel-backend` y ejecuta:
+6. Crea el enlace público para servir las fotos del catálogo:
+
+   ```powershell
+   php artisan storage:link
+   ```
+
+   Este paso solo se requiere una vez por instalación.
+
+7. Con XAMPP (Apache y MySQL) iniciado, abre una segunda terminal en `laravel-backend` y ejecuta:
 
    ```powershell
    php artisan serve
    ```
 
-7. Deja esa terminal abierta. La API Laravel queda disponible en `http://127.0.0.1:8000/api`. Entra a `http://localhost/suplementor/index.html`: el JavaScript consume la API Laravel para iniciar sesión, consultar productos, administrar catálogo/inventario/usuarios (rol administrador), ver ventas y registrar compras. Como Apache y Laravel usan puertos distintos, la API incluye CORS local para `localhost` y `127.0.0.1`.
+8. Deja Laravel ejecutándose. La API queda disponible en `http://127.0.0.1:8000/api`. Entra a `http://localhost/suplementor/index.html`: el JavaScript consume la API Laravel para registrar clientes, iniciar sesión, consultar productos, administrar catálogo/inventario/usuarios, pagar en sandbox, consultar pedidos y administrar sus estados. Como Apache y Laravel usan puertos distintos, la API incluye CORS local para `localhost` y `127.0.0.1`.
 
-Para volver a ejecutar el sistema otro día, basta con iniciar Apache y MySQL desde XAMPP y, en `laravel-backend`, ejecutar `php artisan serve`. No vuelvas a correr migraciones ni el instalador si la base ya está configurada.
+Para volver a ejecutar el sistema otro día, basta con iniciar Apache y MySQL desde XAMPP y, en `laravel-backend`, ejecutar `php artisan serve`. No vuelvas a correr el instalador si la base ya está configurada. Al actualizar a una versión del proyecto que agregue migraciones, aplica únicamente las pendientes con `php artisan migrate`; nunca uses `migrate:fresh` sobre una base con datos.
+
+Si ya instalaste una versión anterior, guarda una copia de respaldo y ejecuta `php artisan migrate` después de actualizar el código. Las migraciones nuevas agregan campos para pagos, envíos, consentimiento, perfil e imágenes sin borrar las tablas ni los productos existentes.
+
+## Configurar pago de prueba, envío y correo
+
+No compartas estos valores por chat ni los agregues al repositorio. Deben ir únicamente en `laravel-backend/.env`, que está excluido de Git.
+
+### Mercado Pago sandbox
+
+1. Obtén un **Access Token de prueba** desde las credenciales de prueba de tu aplicación en Mercado Pago Developers. No uses credenciales de producción para esta práctica.
+2. Edita `.env`:
+
+   ```dotenv
+   MERCADOPAGO_ACCESS_TOKEN=TEST-token-de-prueba
+   MERCADOPAGO_SANDBOX=true
+   FRONTEND_URL=http://localhost/suplementor/index.html
+   ```
+
+3. La compra se crea en el backend con precios e inventario consultados desde la base, y abre Checkout Pro hospedado por Mercado Pago. Al regresar, el backend consulta el pago al proveedor y verifica su estado, referencia, moneda y total; no confía únicamente en los parámetros del navegador.
+
+Mercado Pago puede exigir URL de retorno pública/HTTPS según el estado de la cuenta y su configuración. Para probar retornos desde otro equipo o una cuenta restringida, configura `FRONTEND_URL` con una URL HTTPS accesible que sirva esta página. No expongas credenciales de prueba ni de producción.
+
+### Costo y seguimiento de envío
+
+Configura un valor numérico en pesos colombianos; por ejemplo:
+
+```dotenv
+SUPLEMENTOR_DELIVERY_FEE=8000
+```
+
+El valor inicial `0` del `.env.example` significa envío gratis; cámbialo si el comercio cobrará domicilio.
+
+El panel permite avanzar manualmente `preparando → enviado → entregado`, y solo después de pago aprobado. No se contrata transportadora ni se generan guías. El inventario se reserva al iniciar el checkout; desde **Reportes** un administrador debe cancelar y liberar pedidos pendientes que no se pagaron.
+
+### Recomendaciones por correo
+
+En `.env`, configura las credenciales SMTP del proveedor que elijas:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=servidor-smtp
+MAIL_PORT=587
+MAIL_USERNAME=usuario-smtp
+MAIL_PASSWORD=clave-smtp
+MAIL_FROM_ADDRESS=cuenta-verificada@example.com
+MAIL_FROM_NAME=Suplementor
+```
+
+El modo predeterminado `MAIL_MAILER=log` no envía correos; la API lo bloquea para no confirmar un envío ficticio. Los clientes pueden aceptar o retirar el consentimiento desde **Mi cuenta**. Un administrador puede enviar recomendaciones individuales desde **Usuarios** solo a clientes autorizados. No hay automatización periódica ni integración de pagos por correo.
+
+Después de cambiar `.env`, recarga la configuración y reinicia Laravel:
+
+```powershell
+php artisan config:clear
+```
+
+Este checkout es para pruebas. Antes de cobros reales se requiere configurar producción de forma deliberada, notificaciones/webhooks firmados, expiración automática de reservas, conciliación y validación del entorno público. No uses esta implementación como confirmación de pago de producción.
 
 ## Rutas principales
 
 | Método | Ruta | Acceso |
 |---|---|---|
+| `GET` | `/api/configuracion/checkout` | Público |
 | `POST` | `/api/auth/login` | Público, límite de 5 intentos por minuto |
+| `POST` | `/api/auth/register` | Público, crea cliente y límite de 3 intentos por minuto |
+| `GET` | `/api/auth/email/verify/{user}` | Enlace firmado enviado al correo nuevo |
 | `POST` | `/api/auth/logout` | Token bearer válido |
 | `GET` | `/api/auth/me` | Token bearer válido |
+| `PUT` | `/api/auth/profile` | Token bearer válido y contraseña actual |
+| `PUT` | `/api/auth/recomendaciones` | Token bearer válido |
 | `GET` | `/api/productos` | Público |
+| `GET` | `/api/productos/destacados` | Público |
 | `GET` | `/api/productos/{id}` | Público |
 | `POST` | `/api/productos` | Administrador |
 | `PUT` | `/api/productos/{id}` | Administrador |
@@ -80,8 +152,15 @@ Para volver a ejecutar el sistema otro día, basta con iniciar Apache y MySQL de
 | `PUT` | `/api/inventario/{id}` | Administrador |
 | `GET` | `/api/usuarios` | Administrador |
 | `POST` | `/api/usuarios` | Administrador |
+| `GET` | `/api/usuarios/recomendaciones` | Administrador |
+| `POST` | `/api/usuarios/{id}/recomendaciones` | Administrador, requiere SMTP y consentimiento |
 | `GET` | `/api/ventas` | Administrador |
-| `POST` | `/api/ventas` | Token bearer válido |
+| `PUT` | `/api/ventas/{id}/envio` | Administrador; pago aprobado |
+| `POST` | `/api/ventas/{id}/cancelar` | Administrador; libera inventario pendiente |
+| `POST` | `/api/ventas` | Token bearer válido; crea pedido y preferencia de pago |
+| `POST` | `/api/ventas/{id}/pago/confirmar` | Cliente propietario o administrador |
+| `POST` | `/api/ventas/{id}/pago/actualizar` | Cliente propietario o administrador |
+| `GET` | `/api/mis-ventas` | Token bearer válido; solo pedidos propios |
 
 ### Ejemplo de autenticación
 
@@ -111,4 +190,4 @@ Las migraciones Laravel describen las tablas `usuarios`, `productos`, `ventas` y
 
 ## Pruebas
 
-Las pruebas de `tests/Feature/ApiTest.php` comprueban inicio de sesión, acceso protegido, permisos de administrador y registro de ventas con descuento del stock. El seed agrega cinco productos de demostración para que el catálogo no aparezca vacío. Ejecútalas desde `laravel-backend` con `php artisan test`. El repositorio incluye `composer.lock` para instalar las mismas versiones de dependencias con `composer install`.
+Las pruebas de `tests/Feature/ApiTest.php` comprueban registro y consentimiento de clientes, inicio de sesión, permisos, preferencias de pago sandbox, reserva y liberación de inventario y envío de recomendaciones con consentimiento. El seed agrega cinco productos de demostración para que el catálogo no aparezca vacío. Ejecútalas desde `laravel-backend` con `php artisan test`. El repositorio incluye `composer.lock` para instalar las mismas versiones de dependencias con `composer install`.

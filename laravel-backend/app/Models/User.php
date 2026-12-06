@@ -21,17 +21,27 @@ class User extends Authenticatable
         "correo",
         "password",
         "rol",
+        "telefono",
+        "correo_pendiente",
+        "correo_verificacion_token",
+        "correo_verificacion_expira",
+        "acepta_recomendaciones",
+        "acepta_recomendaciones_en",
     ];
 
     protected $hidden = [
         "password",
         "remember_token",
+        "correo_verificacion_token",
     ];
 
     protected function casts(): array
     {
         return [
             "password" => "hashed",
+            "acepta_recomendaciones" => "boolean",
+            "acepta_recomendaciones_en" => "datetime",
+            "correo_verificacion_expira" => "datetime",
         ];
     }
 }

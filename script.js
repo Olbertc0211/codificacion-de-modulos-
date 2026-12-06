@@ -10,23 +10,34 @@ const elementos = {
     modal: document.getElementById("modal"),
     tituloModal: document.getElementById("tituloModal"),
     contenidoModal: document.getElementById("contenidoModal"),
+    cuentaModal: document.getElementById("cuentaModal"),
+    accountDetails: document.getElementById("accountDetails"),
+    accountLink: document.getElementById("accountLink"),
     loginModal: document.getElementById("loginModal"),
     compraModal: document.getElementById("compraModal"),
     usuariosModal: document.getElementById("usuariosModal"),
     reportesModal: document.getElementById("reportesModal"),
     inicioModal: document.getElementById("inicioModal"),
     loginMessage: document.getElementById("loginMessage"),
-    logoutLink: document.getElementById("logoutLink")
+    logoutLink: document.getElementById("logoutLink"),
+    usersLink: document.getElementById("usersLink"),
+    reportsLink: document.getElementById("reportsLink")
 };
 
-const iconosProducto = [
-    "fa-glass-water",
-    "fa-bolt",
-    "fa-fire",
-    "fa-burger",
-    "fa-capsules",
-    "fa-flask"
-];
+const perfilesRecomendacion = {
+    proteina: {
+        nombre: "productos con proteína",
+        palabrasClave: ["proteina", "whey", "suero", "caseina"]
+    },
+    entrenamiento: {
+        nombre: "productos relacionados con entrenamiento",
+        palabrasClave: ["creatina", "preentreno", "pre entreno", "beta alanina"]
+    },
+    bienestar: {
+        nombre: "vitaminas, minerales y omega",
+        palabrasClave: ["omega", "multivitamin", "vitamina", "mineral"]
+    }
+};
 
 let usuarioActual = null;
 let carrito = cargarCarrito();
@@ -95,9 +106,10 @@ function mensajeError(error) {
 
 async function apiRequest(ruta, opciones = {}) {
     const token = sessionStorage.getItem(TOKEN_KEY);
+    const cuerpoEsFormulario = opciones.body instanceof FormData;
     const encabezados = {
         Accept: "application/json",
-        ...(opciones.body ? { "Content-Type": "application/json" } : {}),
+        ...(opciones.body && !cuerpoEsFormulario ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...opciones.headers
     };
@@ -143,7 +155,17 @@ async function apiRequest(ruta, opciones = {}) {
 function limpiarSesion() {
     sessionStorage.removeItem(TOKEN_KEY);
     usuarioActual = null;
-    elementos.logoutLink.classList.add("hidden");
+    actualizarInterfazSesion();
+}
+
+function actualizarInterfazSesion() {
+    const autenticado = Boolean(usuarioActual);
+    const administrador = esAdministrador();
+
+    elementos.logoutLink.classList.toggle("hidden", !autenticado);
+    elementos.accountLink.classList.toggle("hidden", !autenticado);
+    elementos.usersLink.classList.toggle("hidden", !administrador);
+    elementos.reportsLink.classList.toggle("hidden", !administrador);
 }
 
 async function restaurarSesion() {
@@ -154,7 +176,7 @@ async function restaurarSesion() {
     try {
         const respuesta = await apiRequest("/auth/me");
         usuarioActual = respuesta.usuario;
-        elementos.logoutLink.classList.remove("hidden");
+        actualizarInterfazSesion();
     } catch (error) {
         if (error.status !== 401) {
             console.error("No fue posible verificar la sesión:", error);
@@ -173,13 +195,33 @@ function cerrarModal() {
 }
 
 function abrirLogin() {
+    mostrarInicioSesion();
     elementos.loginMessage.textContent = "";
     elementos.loginModal.classList.remove("hidden");
     document.getElementById("email").focus();
 }
 
+function mostrarRegistroCliente() {
+    document.getElementById("tituloLogin").textContent = "Crear cuenta de cliente";
+    document.getElementById("loginForm").classList.add("hidden");
+    document.getElementById("registerForm").classList.remove("hidden");
+    document.getElementById("registerToggle").classList.add("hidden");
+    document.getElementById("loginToggle").classList.remove("hidden");
+    elementos.loginMessage.textContent = "";
+    document.getElementById("registerName").focus();
+}
+
+function mostrarInicioSesion() {
+    document.getElementById("tituloLogin").textContent = "Iniciar Sesión";
+    document.getElementById("loginForm").classList.remove("hidden");
+    document.getElementById("registerForm").classList.add("hidden");
+    document.getElementById("registerToggle").classList.remove("hidden");
+    document.getElementById("loginToggle").classList.add("hidden");
+}
+
 function cerrarLogin() {
     elementos.loginModal.classList.add("hidden");
+    document.getElementById("registerForm").reset();
 }
 
 async function login() {
@@ -203,12 +245,42 @@ async function login() {
 
         sessionStorage.setItem(TOKEN_KEY, resultado.token);
         usuarioActual = resultado.usuario;
-        elementos.logoutLink.classList.remove("hidden");
+        actualizarInterfazSesion();
         elementos.loginMessage.textContent = "";
         cerrarLogin();
         alert(`Bienvenido, ${usuarioActual.nombre}.`);
     } catch (error) {
         console.error("No fue posible iniciar sesión:", error);
+        elementos.loginMessage.textContent = mensajeError(error);
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+async function registrarCliente() {
+    const formulario = document.getElementById("registerForm");
+    const datos = Object.fromEntries(new FormData(formulario).entries());
+    datos.acepta_recomendaciones = document.getElementById("registerRecommendationConsent").checked;
+    const boton = formulario.querySelector("button[type='submit']");
+
+    elementos.loginMessage.textContent = "Creando tu cuenta...";
+    boton.disabled = true;
+
+    try {
+        const resultado = await apiRequest("/auth/register", {
+            method: "POST",
+            body: JSON.stringify(datos)
+        });
+
+        sessionStorage.setItem(TOKEN_KEY, resultado.token);
+        usuarioActual = resultado.usuario;
+        actualizarInterfazSesion();
+        formulario.reset();
+        elementos.loginMessage.textContent = "";
+        cerrarLogin();
+        alert(`Cuenta creada. Bienvenido, ${usuarioActual.nombre}.`);
+    } catch (error) {
+        console.error("No fue posible crear la cuenta:", error);
         elementos.loginMessage.textContent = mensajeError(error);
     } finally {
         boton.disabled = false;
@@ -242,6 +314,58 @@ function esAdministrador() {
     return usuarioActual && usuarioActual.rol === "Administrador";
 }
 
+function imagenProductoHTML(producto, clase = "product-image") {
+    if (!producto.image_url) {
+        return `<div class="product-image-empty" aria-hidden="true"><i class="fa-solid fa-capsules"></i></div>`;
+    }
+
+    return `<img class="${clase}" src="${escaparHTML(producto.image_url)}" alt="${escaparHTML(producto.nombre)}" loading="lazy">`;
+}
+
+async function mostrarDestacadosInicio() {
+    const contenedor = document.getElementById("featuredProducts");
+    try {
+        const respuesta = await apiRequest("/productos/destacados");
+        const productos = (respuesta.datos || []).filter((producto) => Number(producto.stock) > 0);
+        if (!productos.length) {
+            contenedor.innerHTML = "<p>Aún no hay productos disponibles. El catálogo aparecerá aquí cuando se agreguen productos.</p>";
+            return;
+        }
+
+        contenedor.innerHTML = productos.map((producto) => `
+            <article class="featured-product">
+                ${imagenProductoHTML(producto, "featured-product-image")}
+                <div class="featured-product-body">
+                    <h3>${escaparHTML(producto.nombre)}</h3>
+                    <p>${escaparHTML(producto.descripcion)}</p>
+                    <p class="featured-product-price">${formatearPrecio(Number(producto.precio))}</p>
+                    <button class="featured-add-button" type="button" onclick="agregarCarrito(${Number(producto.id)})">Agregar al carrito</button>
+                </div>
+            </article>
+        `).join("");
+    } catch (error) {
+        console.error("No fue posible cargar los destacados:", error);
+        contenedor.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
+    }
+}
+
+function desplazarDestacados(direccion) {
+    document.getElementById("featuredProducts").scrollBy({
+        left: direccion * 280,
+        behavior: "smooth"
+    });
+}
+
+function datosFormularioProducto(formulario) {
+    const datos = new FormData(formulario);
+    datos.set("destacado", formulario.elements.destacado.checked ? "1" : "0");
+    if (formulario.elements.eliminar_imagen) {
+        datos.set("eliminar_imagen", formulario.elements.eliminar_imagen.checked ? "1" : "0");
+    }
+
+    return datos;
+}
+
 async function mostrarProductos() {
     abrirModal("Catálogo de productos", "<p>Cargando productos...</p>");
 
@@ -255,13 +379,112 @@ async function mostrarProductos() {
                 <label>Descripción<input name="descripcion" maxlength="255" required></label>
                 <label>Precio<input name="precio" type="number" min="0" step="0.01" required></label>
                 <label>Stock inicial<input name="stock" type="number" min="0" step="1" required></label>
+                <label>Foto del producto (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>
+                <label class="consent-field"><input name="destacado" type="checkbox" value="1"> Mostrar en destacados del inicio</label>
                 <button type="submit">Guardar producto</button>
                 <p class="api-message" role="status"></p>
             </form>` : "";
 
-        const tarjetas = lista.length ? lista.map((producto, indice) => `
+        elementos.contenidoModal.innerHTML = `
+            ${formulario}
+            <form id="catalogFilters" class="api-form catalog-filters" role="search">
+                <h3>Buscar y filtrar productos</h3>
+                <label class="catalog-search-field">Buscar por nombre o descripción
+                    <input id="catalogSearch" name="buscar" type="search" maxlength="120" placeholder="Ej.: proteína, creatina...">
+                </label>
+                <div class="catalog-filter-grid">
+                    <label>Precio mínimo
+                        <input id="catalogMinPrice" name="precio_minimo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sin mínimo">
+                    </label>
+                    <label>Precio máximo
+                        <input id="catalogMaxPrice" name="precio_maximo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sin máximo">
+                    </label>
+                    <label>Disponibilidad
+                        <select id="catalogAvailability" name="disponibilidad">
+                            <option value="todos">Todos los productos</option>
+                            <option value="disponibles">Solo disponibles</option>
+                            <option value="agotados">Agotados</option>
+                        </select>
+                    </label>
+                    <label>Ordenar por
+                        <select id="catalogSort" name="orden">
+                            <option value="recientes">Más recientes</option>
+                            <option value="precio-asc">Precio: menor a mayor</option>
+                            <option value="precio-desc">Precio: mayor a menor</option>
+                            <option value="nombre">Nombre: A a Z</option>
+                        </select>
+                    </label>
+                </div>
+                <p id="catalogFilterStatus" class="catalog-filter-status" role="status" aria-live="polite"></p>
+            </form>
+            <div id="productCatalogGrid" class="cards-grid"></div>
+        `;
+
+        const actualizarCatalogo = () => {
+            const consulta = normalizarTexto(document.getElementById("catalogSearch").value);
+            const minimoTexto = document.getElementById("catalogMinPrice").value;
+            const maximoTexto = document.getElementById("catalogMaxPrice").value;
+            const minimo = minimoTexto === "" ? null : Number(minimoTexto);
+            const maximo = maximoTexto === "" ? null : Number(maximoTexto);
+            const disponibilidad = document.getElementById("catalogAvailability").value;
+            const orden = document.getElementById("catalogSort").value;
+            const estado = document.getElementById("catalogFilterStatus");
+            const cuadrícula = document.getElementById("productCatalogGrid");
+
+            if (minimo !== null && maximo !== null && minimo > maximo) {
+                estado.textContent = "El precio mínimo no puede superar el precio máximo.";
+                estado.classList.add("is-error");
+                cuadrícula.innerHTML = "";
+                return;
+            }
+
+            const filtrados = lista.filter((producto) => {
+                const textoProducto = normalizarTexto(`${producto.nombre} ${producto.descripcion}`);
+                const precio = Number(producto.precio);
+                const stock = Number(producto.stock);
+
+                return (!consulta || textoProducto.includes(consulta))
+                    && (minimo === null || precio >= minimo)
+                    && (maximo === null || precio <= maximo)
+                    && (disponibilidad === "todos"
+                        || (disponibilidad === "disponibles" && stock > 0)
+                        || (disponibilidad === "agotados" && stock <= 0));
+            });
+
+            if (orden === "precio-asc") {
+                filtrados.sort((primero, segundo) => Number(primero.precio) - Number(segundo.precio));
+            } else if (orden === "precio-desc") {
+                filtrados.sort((primero, segundo) => Number(segundo.precio) - Number(primero.precio));
+            } else if (orden === "nombre") {
+                filtrados.sort((primero, segundo) => primero.nombre.localeCompare(segundo.nombre, "es"));
+            } else {
+                filtrados.sort((primero, segundo) => Number(segundo.id) - Number(primero.id));
+            }
+
+            estado.classList.remove("is-error");
+            estado.textContent = `Mostrando ${filtrados.length} de ${lista.length} productos.`;
+            cuadrícula.innerHTML = filtrados.length
+                ? construirTarjetasCatalogo(filtrados)
+                : "<p>No hay productos que coincidan con la búsqueda y los filtros.</p>";
+        };
+
+        elementos.contenidoModal.querySelectorAll("#catalogSearch, #catalogMinPrice, #catalogMaxPrice")
+            .forEach((control) => control.addEventListener("input", actualizarCatalogo));
+        elementos.contenidoModal.querySelectorAll("#catalogAvailability, #catalogSort")
+            .forEach((control) => control.addEventListener("change", actualizarCatalogo));
+        document.getElementById("catalogFilters").addEventListener("submit", (evento) => evento.preventDefault());
+        actualizarCatalogo();
+    } catch (error) {
+        console.error("No fue posible cargar el catálogo:", error);
+        elementos.contenidoModal.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
+    }
+}
+
+function construirTarjetasCatalogo(lista) {
+    return lista.map((producto) => `
             <article class="card">
-                <i class="fa-solid ${iconosProducto[indice % iconosProducto.length]}" aria-hidden="true"></i>
+                ${imagenProductoHTML(producto)}
+                ${producto.destacado ? '<p class="featured-badge">Destacado en inicio</p>' : ""}
                 <h3>${escaparHTML(producto.nombre)}</h3>
                 <p>${escaparHTML(producto.descripcion)}</p>
                 <p>${formatearPrecio(Number(producto.precio))} · Stock: ${producto.stock}</p>
@@ -271,17 +494,110 @@ async function mostrarProductos() {
                         <label>Descripción<input name="descripcion" maxlength="255" value="${escaparHTML(producto.descripcion)}" required></label>
                         <label>Precio<input name="precio" type="number" min="0" step="0.01" value="${producto.precio}" required></label>
                         <label>Stock<input name="stock" type="number" min="0" step="1" value="${producto.stock}" required></label>
+                        ${producto.imagen_path ? `${imagenProductoHTML(producto)}<label class="consent-field"><input name="eliminar_imagen" type="checkbox" value="1"> Quitar imagen actual</label>` : ""}
+                        <label>Subir nueva imagen (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>
+                        <label class="consent-field"><input name="destacado" type="checkbox" value="1"${producto.destacado ? " checked" : ""}> Mostrar en destacados del inicio</label>
                         <button type="submit">Actualizar</button>
                         <button type="button" class="btn-close" onclick="eliminarProducto(${producto.id})">Eliminar</button>
                     </form>` : ""}
                 <button type="button" onclick="agregarCarrito(${producto.id})">Agregar al carrito</button>
             </article>
-        `).join("") : "<p>Aún no hay productos registrados.</p>";
+        `).join("");
+}
 
-        elementos.contenidoModal.innerHTML = `${formulario}<div class="cards-grid">${tarjetas}</div>`;
+function normalizarTexto(valor) {
+    return String(valor)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+}
+
+function buscarProductosRecomendados(productos, objetivo) {
+    const perfil = perfilesRecomendacion[objetivo];
+    if (!perfil) {
+        return [];
+    }
+
+    return productos
+        .filter((producto) => Number(producto.stock) > 0)
+        .map((producto) => {
+            const texto = normalizarTexto(`${producto.nombre} ${producto.descripcion}`);
+            const coincidencias = perfil.palabrasClave.filter((palabra) =>
+                texto.includes(normalizarTexto(palabra))
+            );
+
+            return { producto, coincidencias: coincidencias.length };
+        })
+        .filter((resultado) => resultado.coincidencias > 0)
+        .sort((primero, segundo) => segundo.coincidencias - primero.coincidencias)
+        .map(({ producto }) => producto);
+}
+
+function mostrarRecomendaciones() {
+    abrirModal("Encuentra productos para ti", `
+        <p>Elige qué tipo de producto quieres explorar. Buscaremos coincidencias en el nombre y la descripción de los artículos disponibles.</p>
+        <form id="recommendationForm" class="api-form">
+            <label for="recommendationGoal">¿Qué te interesa explorar?</label>
+            <select id="recommendationGoal" name="objetivo" required>
+                <option value="">Selecciona una opción</option>
+                <option value="proteina">Productos con proteína</option>
+                <option value="entrenamiento">Creatina y pre-entrenamiento</option>
+                <option value="bienestar">Vitaminas, minerales y omega</option>
+            </select>
+            <button type="submit">Ver recomendaciones</button>
+            <p class="api-message recommendation-status" role="status" aria-live="polite"></p>
+        </form>
+        <div id="recommendationResults" aria-live="polite"></div>
+        <p class="recommendation-disclaimer">Estas sugerencias solo organizan el catálogo; no son consejo médico ni sustituyen una alimentación equilibrada. Revisa los ingredientes y consulta a un profesional de salud si tienes dudas, una condición médica, tomas medicamentos o estás embarazada.</p>
+    `);
+}
+
+async function mostrarResultadosRecomendacion(objetivo, formulario) {
+    const mensaje = formulario.querySelector(".api-message");
+    const resultados = document.getElementById("recommendationResults");
+    const boton = formulario.querySelector("button[type='submit']");
+    boton.disabled = true;
+    mensaje.textContent = "Buscando productos disponibles...";
+    mensaje.classList.remove("is-error");
+    resultados.innerHTML = "";
+
+    try {
+        const respuesta = await apiRequest("/productos");
+        const perfil = perfilesRecomendacion[objetivo];
+        const recomendaciones = buscarProductosRecomendados(respuesta.datos || [], objetivo);
+
+        if (!recomendaciones.length) {
+            resultados.innerHTML = `
+                <p>No encontramos coincidencias disponibles para esta opción.</p>
+                <button type="button" onclick="mostrarProductos()">Ver todo el catálogo</button>
+            `;
+            mensaje.textContent = "";
+            return;
+        }
+
+        resultados.innerHTML = `
+            <div class="cards-grid">
+                ${recomendaciones.map((producto) => `
+                    <article class="card">
+                        ${imagenProductoHTML(producto)}
+                        <h3>${escaparHTML(producto.nombre)}</h3>
+                        <p>${escaparHTML(producto.descripcion)}</p>
+                        <p>${formatearPrecio(Number(producto.precio))} · Stock: ${Number(producto.stock)}</p>
+                        <p class="recommendation-reason">Coincide con ${escaparHTML(perfil.nombre)} por su nombre o descripción.</p>
+                        <button type="button" onclick="agregarCarrito(${Number(producto.id)})">Agregar al carrito</button>
+                    </article>
+                `).join("")}
+            </div>
+        `;
+        mensaje.textContent = `Encontramos ${recomendaciones.length} ${recomendaciones.length === 1 ? "opción disponible" : "opciones disponibles"}.`;
     } catch (error) {
-        console.error("No fue posible cargar el catálogo:", error);
-        elementos.contenidoModal.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
+        console.error("No fue posible buscar recomendaciones:", error);
+        mensaje.textContent = mensajeError(error);
+        mensaje.classList.add("is-error");
+    } finally {
+        boton.disabled = false;
     }
 }
 
@@ -331,6 +647,7 @@ async function eliminarProducto(productoId) {
         carrito = carrito.filter((item) => item.producto_id !== productoId);
         guardarCarrito();
         await mostrarProductos();
+        await mostrarDestacadosInicio();
     } catch (error) {
         alert(mensajeError(error));
     }
@@ -381,15 +698,35 @@ function mostrarVentas() {
             <button type="button" class="btn-close" onclick="quitarDelCarrito(${producto.producto_id})">Quitar</button>
         </article>
     `).join("");
-    const total = carrito.reduce((suma, producto) => suma + producto.precio * producto.cantidad, 0);
+    apiRequest("/configuracion/checkout")
+        .then((configuracion) => {
+            const subtotal = carrito.reduce((suma, producto) => suma + producto.precio * producto.cantidad, 0);
+            const costoEnvio = Number(configuracion.costo_envio);
+            const total = subtotal + costoEnvio;
 
-    abrirModal("Carrito de compras", `
-        <div class="cards-grid">${tarjetas}</div>
-        <p class="carrito-total">Total estimado: ${formatearPrecio(total)}</p>
-        <p>El total definitivo se calcula en el servidor usando los precios y el inventario actuales.</p>
-        <p id="saleMessage" class="api-message" role="status"></p>
-        <button type="button" onclick="comprar()">Confirmar compra</button>
-    `);
+            abrirModal("Carrito de compras", `
+                <div class="cards-grid">${tarjetas}</div>
+                <p>Productos: ${formatearPrecio(subtotal)}</p>
+                <p>Envío: ${formatearPrecio(costoEnvio)}</p>
+                <p class="carrito-total">Total: ${formatearPrecio(total)}</p>
+                <p>El pago se procesará en el entorno de prueba de Mercado Pago. El inventario se reserva mientras completas el pago.</p>
+                <form id="checkoutForm" class="api-form">
+                    <h3>Datos de envío</h3>
+                    <label>Dirección<input name="direccion_envio" maxlength="255" autocomplete="street-address" required></label>
+                    <label>Ciudad<input name="ciudad_envio" maxlength="100" autocomplete="address-level2" required></label>
+                    <label>Departamento<input name="departamento_envio" maxlength="100" autocomplete="address-level1" required></label>
+                    <label>Teléfono de contacto<input name="telefono_envio" type="tel" maxlength="30" autocomplete="tel" required></label>
+                    <p class="api-message" role="status" id="saleMessage"></p>
+                    <button type="submit">Continuar a Mercado Pago</button>
+                </form>
+            `);
+        })
+        .catch((error) => {
+            abrirModal("Carrito de compras", `
+                <div class="cards-grid">${tarjetas}</div>
+                <p class="api-message">${escaparHTML(mensajeError(error))}</p>
+            `);
+        });
 }
 
 function cambiarCantidad(productoId, cambio) {
@@ -413,13 +750,17 @@ function quitarDelCarrito(productoId) {
     mostrarVentas();
 }
 
-async function comprar() {
+async function comprar(formulario) {
     const mensaje = document.getElementById("saleMessage");
+    const boton = formulario.querySelector("button[type='submit']");
+    const datosEnvio = Object.fromEntries(new FormData(formulario).entries());
+    boton.disabled = true;
 
     try {
         const resultado = await apiRequest("/ventas", {
             method: "POST",
             body: JSON.stringify({
+                ...datosEnvio,
                 productos: carrito.map(({ producto_id, cantidad }) => ({
                     producto_id,
                     cantidad
@@ -427,12 +768,17 @@ async function comprar() {
             })
         });
 
-        carrito = [];
-        guardarCarrito();
-        cerrarModal();
-        elementos.compraModal.classList.remove("hidden");
-        elementos.compraModal.querySelector("p").innerHTML =
-            `Venta #${resultado.venta.id} registrada correctamente.<br><br>Total pagado: <strong>${formatearPrecio(Number(resultado.venta.total))}</strong>`;
+        const urlPago = new URL(resultado.url_pago);
+        if (
+            urlPago.protocol !== "https:"
+            || !["mercadopago.com", "mercadopago.com.co"].some((dominio) =>
+                urlPago.hostname === dominio || urlPago.hostname.endsWith(`.${dominio}`)
+            )
+        ) {
+            throw new Error("Mercado Pago devolvió una URL de pago no válida.");
+        }
+
+        window.location.assign(urlPago.href);
     } catch (error) {
         console.error("No fue posible registrar la venta:", error);
         if (mensaje) {
@@ -440,6 +786,7 @@ async function comprar() {
         } else {
             alert(mensajeError(error));
         }
+        boton.disabled = false;
     }
 }
 
@@ -455,6 +802,120 @@ function formatearPrecio(valor) {
     }).format(valor);
 }
 
+async function mostrarMisPedidos() {
+    const lista = document.getElementById("myOrdersList");
+    lista.innerHTML = "<p>Cargando pedidos...</p>";
+    try {
+        const respuesta = await apiRequest("/mis-ventas");
+        const ventas = respuesta.datos || [];
+        lista.innerHTML = ventas.length ? ventas.map((venta) => `
+            <article class="item">
+                <strong>Pedido #${Number(venta.id)}</strong>
+                <span>Pago: ${escaparHTML(venta.estado_pago)}</span>
+                <span>Envío: ${escaparHTML(venta.estado_envio)}</span>
+                <span>Total: ${formatearPrecio(Number(venta.total))}</span>
+                <span>${escaparHTML(venta.direccion_envio)}, ${escaparHTML(venta.ciudad_envio)}</span>
+                ${venta.estado_pago === "pendiente" && venta.pago_id ? `
+                    <button type="button" onclick="actualizarPago(${Number(venta.id)})">Actualizar estado del pago</button>
+                ` : ""}
+            </article>
+        `).join("") : "<p>Aún no tienes pedidos.</p>";
+    } catch (error) {
+        lista.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
+    }
+}
+
+async function actualizarPago(ventaId) {
+    try {
+        const respuesta = await apiRequest(`/ventas/${ventaId}/pago/actualizar`, { method: "POST" });
+        alert(`Pedido #${ventaId}: pago ${respuesta.venta.estado_pago}.`);
+        await mostrarMisPedidos();
+    } catch (error) {
+        alert(mensajeError(error));
+    }
+}
+
+async function actualizarEstadoEnvio(ventaId, estado) {
+    try {
+        await apiRequest(`/ventas/${ventaId}/envio`, {
+            method: "PUT",
+            body: JSON.stringify({ estado_envio: estado })
+        });
+        await mostrarReportes();
+    } catch (error) {
+        alert(mensajeError(error));
+    }
+}
+
+async function cancelarPedido(ventaId) {
+    if (!confirm(`Verifica primero en Mercado Pago que el pedido #${ventaId} no se haya pagado. ¿Cancelar y liberar el inventario reservado?`)) {
+        return;
+    }
+    try {
+        await apiRequest(`/ventas/${ventaId}/cancelar`, { method: "POST" });
+        await mostrarReportes();
+    } catch (error) {
+        alert(mensajeError(error));
+    }
+}
+
+async function verificarRetornoPago() {
+    const parametros = new URLSearchParams(window.location.search);
+    const ventaId = parametros.get("venta");
+    const pagoId = parametros.get("payment_id") || parametros.get("collection_id");
+    if (!ventaId) {
+        return;
+    }
+
+    try {
+        if (!/^\d+$/.test(ventaId) || !sessionStorage.getItem(TOKEN_KEY)) {
+            throw new Error("Inicia sesión con la cuenta que realizó el pedido para consultar su pago.");
+        }
+
+        if (!pagoId) {
+            throw new Error("Mercado Pago no devolvió un identificador de pago. El pedido conserva el estado pendiente.");
+        }
+
+        const respuesta = await apiRequest(`/ventas/${ventaId}/pago/confirmar`, {
+            method: "POST",
+            body: JSON.stringify({ payment_id: pagoId })
+        });
+        alert(`Pedido #${ventaId}: pago ${respuesta.venta.estado_pago}.`);
+        if (usuarioActual) {
+            await mostrarMisPedidos();
+        }
+    } catch (error) {
+        console.error("No fue posible verificar el retorno del pago:", error);
+        alert(mensajeError(error));
+    } finally {
+        ["venta", "pago", "payment_id", "collection_id", "status", "collection_status"].forEach((clave) => {
+            parametros.delete(clave);
+        });
+        const url = new URL(window.location.href);
+        url.search = parametros.toString();
+        window.history.replaceState({}, "", url);
+    }
+}
+
+async function mostrarRecomendacionesCorreo() {
+    const contenedor = document.getElementById("recommendationRecipients");
+    try {
+        const respuesta = await apiRequest("/usuarios/recomendaciones");
+        const clientes = respuesta.datos || [];
+        contenedor.innerHTML = clientes.length ? clientes.map((cliente) => `
+            <form class="api-form recommendation-email-form" data-user-id="${Number(cliente.id)}">
+                <h4>${escaparHTML(cliente.nombre)} · ${escaparHTML(cliente.correo)}</h4>
+                <label>Asunto<input name="asunto" maxlength="120" value="Recomendaciones para ti en Suplementor" required></label>
+                <label>Mensaje<textarea name="mensaje" minlength="20" maxlength="4000" required></textarea></label>
+                <button type="submit">Enviar recomendación</button>
+                <p class="api-message" role="status"></p>
+            </form>
+        `).join("") : "<p>No hay clientes que hayan aceptado recibir recomendaciones.</p>";
+    } catch (error) {
+        contenedor.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
+    }
+}
+
 async function mostrarUsuarios() {
     elementos.usuariosModal.classList.remove("hidden");
     const lista = elementos.usuariosModal.querySelector(".lista");
@@ -468,32 +929,42 @@ async function mostrarUsuarios() {
     try {
         const respuesta = await apiRequest("/usuarios");
         const usuarios = respuesta.datos || [];
+        const administradores = usuarios.filter((usuario) => usuario.rol === "Administrador").length;
         const filas = usuarios.map((usuario) => `
-            <div class="item">
-                <i class="fa-solid fa-user"></i>
-                ${escaparHTML(usuario.nombre)} · ${escaparHTML(usuario.correo)} · ${escaparHTML(usuario.rol)}
+            <div class="item usuario-item">
+                <i class="fa-solid ${usuario.rol === "Administrador" ? "fa-user-shield" : "fa-user"}" aria-hidden="true"></i>
+                <span><strong>${escaparHTML(usuario.nombre)}</strong><br>${escaparHTML(usuario.correo)}</span>
+                <span class="role-badge${usuario.rol === "Administrador" ? " role-badge-admin" : ""}">${escaparHTML(usuario.rol)}</span>
             </div>
         `).join("");
 
         lista.innerHTML = `
             <form id="userCreateForm" class="api-form">
-                <h3>Crear usuario</h3>
+                <h3>Crear cuenta de usuario o administrador</h3>
+                <p>Solo un administrador con sesión iniciada puede crear cuentas y asignar roles.</p>
                 <label>Nombre<input name="nombre" maxlength="100" required></label>
                 <label>Correo<input name="correo" type="email" maxlength="150" required></label>
-                <label>Contraseña<input name="password" type="password" minlength="8" required></label>
+                <label>Contraseña inicial (mínimo 8 caracteres)<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
                 <label>Rol
                     <select name="rol" required>
-                        <option>Cliente</option>
-                        <option>Empleado</option>
-                        <option>Supervisor</option>
-                        <option>Administrador</option>
+                        <option value="Cliente">Cliente</option>
+                        <option value="Empleado">Empleado</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Administrador">Administrador</option>
                     </select>
                 </label>
-                <button type="submit">Crear usuario</button>
+                <p class="role-help">Administradores registrados: <strong>${administradores}</strong>. Comparte la contraseña inicial por un canal privado y pídele actualizarla en <strong>Mi cuenta</strong>.</p>
+                <button type="submit">Crear cuenta</button>
                 <p class="api-message" role="status"></p>
             </form>
+            <section class="api-form">
+                <h3>Recomendaciones por correo</h3>
+                <p>Solo se muestran clientes que dieron su consentimiento. Configura SMTP antes de enviar y usa recomendaciones informativas, no médicas.</p>
+                <div id="recommendationRecipients"><p>Cargando clientes...</p></div>
+            </section>
             <div class="lista">${filas || "<p>No hay usuarios.</p>"}</div>
         `;
+        await mostrarRecomendacionesCorreo();
     } catch (error) {
         lista.innerHTML = `<p class="api-message">${escaparHTML(mensajeError(error))}</p>`;
     }
@@ -516,17 +987,36 @@ async function mostrarReportes() {
     try {
         const respuesta = await apiRequest("/ventas");
         const ventas = respuesta.datos || [];
-        const total = ventas.reduce((suma, venta) => suma + Number(venta.total), 0);
+        const totalAprobado = ventas
+            .filter((venta) => venta.estado_pago === "aprobado")
+            .reduce((suma, venta) => suma + Number(venta.total), 0);
         const filas = ventas.map((venta) => `
             <div class="item">
-                <i class="fa-solid fa-receipt"></i>
-                Venta #${venta.id} · ${escaparHTML(venta.user.nombre)} · ${formatearPrecio(Number(venta.total))} · ${escaparHTML(venta.creado_en)}
+                <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+                <div>
+                    <strong>Pedido #${Number(venta.id)}</strong> · ${escaparHTML(venta.user.nombre)}
+                    <p>${formatearPrecio(Number(venta.total))} · Pago: ${escaparHTML(venta.estado_pago)} · Envío: ${escaparHTML(venta.estado_envio)}</p>
+                    <p>${escaparHTML(venta.direccion_envio)}, ${escaparHTML(venta.ciudad_envio)}, ${escaparHTML(venta.departamento_envio)} · ${escaparHTML(venta.telefono_envio)}</p>
+                    ${venta.estado_pago === "aprobado" ? `
+                        <label>Estado del envío
+                            <select onchange="actualizarEstadoEnvio(${Number(venta.id)}, this.value)">
+                                ${venta.estado_envio === "pendiente" ? '<option value="pendiente" selected disabled>Pendiente</option>' : ""}
+                                <option value="preparando"${venta.estado_envio === "preparando" ? " selected" : ""}>Preparando</option>
+                                <option value="enviado"${venta.estado_envio === "enviado" ? " selected" : ""}>Enviado</option>
+                                <option value="entregado"${venta.estado_envio === "entregado" ? " selected" : ""}>Entregado</option>
+                            </select>
+                        </label>
+                    ` : venta.estado_pago === "pendiente" ? `
+                        <button type="button" onclick="cancelarPedido(${Number(venta.id)})">Cancelar y liberar inventario</button>
+                    ` : ""}
+                </div>
             </div>
         `).join("");
 
         lista.innerHTML = `
-            <p>Ventas registradas: <strong>${ventas.length}</strong></p>
-            <p>Total acumulado: <strong>${formatearPrecio(total)}</strong></p>
+            <p>Pedidos registrados: <strong>${ventas.length}</strong></p>
+            <p>Total de pagos aprobados: <strong>${formatearPrecio(totalAprobado)}</strong></p>
+            <p>Antes de cancelar un pedido, verifica en Mercado Pago que no haya sido pagado. Los pedidos pendientes reservan existencias.</p>
             ${filas || "<p>Aún no hay ventas registradas.</p>"}
         `;
     } catch (error) {
@@ -546,8 +1036,64 @@ function cerrarInicio() {
     elementos.inicioModal.classList.add("hidden");
 }
 
+function abrirModuloDesdeInicio(modulo) {
+    cerrarInicio();
+
+    switch (modulo) {
+        case "productos":
+            mostrarProductos();
+            break;
+        case "inventario":
+            mostrarInventario();
+            break;
+        case "ventas":
+            mostrarVentas();
+            break;
+        case "usuarios":
+            mostrarUsuarios();
+            break;
+        case "reportes":
+            mostrarReportes();
+            break;
+        default:
+            console.error("Módulo de inicio no reconocido:", modulo);
+    }
+}
+
+function mostrarCuenta() {
+    if (!usuarioActual) {
+        abrirLogin();
+        elementos.loginMessage.textContent = "Inicia sesión para consultar tu cuenta.";
+        return;
+    }
+
+    elementos.accountDetails.innerHTML = `
+        <p><strong>Nombre:</strong> ${escaparHTML(usuarioActual.nombre)}</p>
+        <p><strong>Correo:</strong> ${escaparHTML(usuarioActual.correo)}</p>
+        <p><strong>Teléfono:</strong> ${escaparHTML(usuarioActual.telefono || "No registrado")}</p>
+        <p><strong>Rol:</strong> ${escaparHTML(usuarioActual.rol)}</p>
+    `;
+    document.getElementById("profileName").value = usuarioActual.nombre || "";
+    document.getElementById("profileEmail").value = usuarioActual.correo || "";
+    document.getElementById("profilePhone").value = usuarioActual.telefono || "";
+    document.getElementById("profileCurrentPassword").value = "";
+    document.getElementById("pendingEmailMessage").textContent = usuarioActual.correo_pendiente
+        ? `Esperando confirmación en ${usuarioActual.correo_pendiente}. El correo actual sigue activo hasta verificar el enlace.`
+        : "";
+    document.getElementById("profileForm").querySelector(".api-message").textContent = "";
+    document.getElementById("recommendationConsent").checked = Boolean(usuarioActual.acepta_recomendaciones);
+    document.getElementById("changePasswordForm").reset();
+    elementos.cuentaModal.classList.remove("hidden");
+    mostrarMisPedidos();
+}
+
+function cerrarCuenta() {
+    elementos.cuentaModal.classList.add("hidden");
+}
+
 function cerrarModalActivo() {
     cerrarModal();
+    cerrarCuenta();
     cerrarLogin();
     cerrarCompra();
     cerrarUsuarios();
@@ -570,7 +1116,22 @@ async function manejarFormularioAPI(evento) {
     if (!(formulario instanceof HTMLFormElement)) {
         return;
     }
-    if (formulario.id === "loginForm") {
+    if (formulario.id === "loginForm" || formulario.id === "registerForm") {
+        return;
+    }
+
+    if (formulario.id === "recommendationForm") {
+        evento.preventDefault();
+        await mostrarResultadosRecomendacion(
+            new FormData(formulario).get("objetivo"),
+            formulario
+        );
+        return;
+    }
+
+    if (formulario.id === "checkoutForm") {
+        evento.preventDefault();
+        await comprar(formulario);
         return;
     }
 
@@ -586,26 +1147,73 @@ async function manejarFormularioAPI(evento) {
     }
 
     try {
-        if (formulario.id === "productCreateForm") {
-            await apiRequest("/productos", {
-                method: "POST",
+        if (formulario.id === "profileForm") {
+            const respuesta = await apiRequest("/auth/profile", {
+                method: "PUT",
+                body: JSON.stringify(datos)
+            });
+            usuarioActual = respuesta.usuario;
+            formulario.elements.current_password.value = "";
+            document.getElementById("accountDetails").innerHTML = `
+                <p><strong>Nombre:</strong> ${escaparHTML(usuarioActual.nombre)}</p>
+                <p><strong>Correo:</strong> ${escaparHTML(usuarioActual.correo)}</p>
+                <p><strong>Teléfono:</strong> ${escaparHTML(usuarioActual.telefono || "No registrado")}</p>
+                <p><strong>Rol:</strong> ${escaparHTML(usuarioActual.rol)}</p>
+            `;
+            document.getElementById("pendingEmailMessage").textContent = usuarioActual.correo_pendiente
+                ? `Esperando confirmación en ${usuarioActual.correo_pendiente}. El correo actual sigue activo hasta verificar el enlace.`
+                : "";
+            if (mensaje) {
+                mensaje.textContent = respuesta.mensaje;
+            }
+        } else if (formulario.id === "recommendationConsentForm") {
+            const respuesta = await apiRequest("/auth/recomendaciones", {
+                method: "PUT",
                 body: JSON.stringify({
-                    ...datos,
-                    precio: Number(datos.precio),
-                    stock: Number(datos.stock)
+                    acepta_recomendaciones: document.getElementById("recommendationConsent").checked
                 })
             });
+            usuarioActual = respuesta.usuario;
+            if (mensaje) {
+                mensaje.textContent = respuesta.mensaje;
+            }
+        } else if (formulario.classList.contains("recommendation-email-form")) {
+            const resultado = await apiRequest(
+                `/usuarios/${Number(formulario.dataset.userId)}/recomendaciones`,
+                {
+                    method: "POST",
+                    body: JSON.stringify(datos)
+                }
+            );
+            if (mensaje) {
+                mensaje.textContent = resultado.mensaje;
+            }
+            formulario.reset();
+        } else if (formulario.id === "changePasswordForm") {
+            const resultado = await apiRequest("/auth/password", {
+                method: "PUT",
+                body: JSON.stringify(datos)
+            });
+
+            cerrarCuenta();
+            limpiarSesion();
+            document.getElementById("loginForm").reset();
+            abrirLogin();
+            elementos.loginMessage.textContent = resultado.mensaje;
+        } else if (formulario.id === "productCreateForm") {
+            await apiRequest("/productos", {
+                method: "POST",
+                body: datosFormularioProducto(formulario)
+            });
             await mostrarProductos();
+            await mostrarDestacadosInicio();
         } else if (formulario.classList.contains("product-edit-form")) {
             await apiRequest(`/productos/${formulario.dataset.productId}`, {
                 method: "PUT",
-                body: JSON.stringify({
-                    ...datos,
-                    precio: Number(datos.precio),
-                    stock: Number(datos.stock)
-                })
+                body: datosFormularioProducto(formulario)
             });
             await mostrarProductos();
+            await mostrarDestacadosInicio();
         } else if (formulario.classList.contains("inventory-form")) {
             await apiRequest(`/inventario/${formulario.dataset.productId}`, {
                 method: "PUT",
@@ -651,7 +1259,8 @@ document.addEventListener("click", (evento) => {
         elementos.compraModal,
         elementos.usuariosModal,
         elementos.reportesModal,
-        elementos.inicioModal
+        elementos.inicioModal,
+        elementos.cuentaModal
     ];
     if (modales.includes(evento.target)) {
         evento.target.classList.add("hidden");
@@ -663,6 +1272,10 @@ document.getElementById("loginForm").addEventListener("submit", (evento) => {
     evento.preventDefault();
     login();
 });
-
+document.getElementById("registerForm").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    registrarCliente();
+});
 actualizarContadorCarrito();
-restaurarSesion();
+mostrarDestacadosInicio();
+restaurarSesion().then(verificarRetornoPago);
