@@ -1,6 +1,6 @@
 # Suplementor
 
-Aplicación web académica para consultar suplementos deportivos, recibir sugerencias informativas del catálogo y realizar ventas. Los administradores pueden gestionar productos, existencias, usuarios y reportes. La página se conecta a una API Laravel 13 protegida con Sanctum.
+Aplicación web académica para consultar suplementos deportivos, calcular una referencia general de IMC para adultos, explorar productos y realizar ventas. Los administradores pueden gestionar productos, existencias, usuarios y reportes. La página se conecta a una API Laravel 13 protegida con Sanctum.
 
 > **Para ejecutar el proyecto:** Laravel necesita PHP 8.3+ y Composer 2. En este equipo se configuró PHP 8.5 por separado y se conservó XAMPP para Apache y MySQL. El instalador guiado prepara dependencias, configuración, base de datos y cuenta administradora; consulta [`laravel-backend/README.md`](laravel-backend/README.md).
 
@@ -56,7 +56,7 @@ suplementor/
 
 ## API
 
-La API Laravel ofrece rutas `/api/...` y autenticación bearer Sanctum. El front-end permite registro de clientes, perfil editable, checkout en sandbox de Mercado Pago, cálculo local del costo de envío, seguimiento manual del pedido y recomendaciones informativas. El administrador puede gestionar productos e imágenes, elegir destacados del inicio, inventario, usuarios/roles, estados de envío y recomendaciones por correo a clientes que dieron consentimiento. Consulta [`docs/API.md`](docs/API.md) para las rutas y [`laravel-backend/README.md`](laravel-backend/README.md) para instalar y ejecutar el servicio.
+La API Laravel ofrece rutas `/api/...` y autenticación bearer Sanctum. El front-end permite registro de clientes, perfil editable, checkout en sandbox de Mercado Pago, cálculo local del costo de envío y seguimiento manual del pedido. La calculadora IMC muestra una referencia general solo para adultos y permite explorar el catálogo sin recomendar suplementos según el resultado. El administrador puede gestionar productos e imágenes, elegir destacados del inicio, inventario, usuarios/roles, bloquear o reactivar clientes y borrar solo cuentas sin pedidos. También puede enviar correos a clientes que dieron consentimiento. Consulta [`docs/API.md`](docs/API.md) para las rutas y [`laravel-backend/README.md`](laravel-backend/README.md) para instalar y ejecutar el servicio.
 
 ## Seguridad y límites conocidos
 
@@ -67,7 +67,8 @@ La API Laravel ofrece rutas `/api/...` y autenticación bearer Sanctum. El front
 - El registro público crea exclusivamente cuentas de cliente y limita los intentos por minuto. Solo un administrador autenticado puede crear cuentas con otros roles; el primer administrador se configura con el instalador de Laravel.
 - Cada usuario puede cambiar su contraseña desde **Mi cuenta**; al hacerlo, se revocan sus sesiones activas y debe iniciar sesión nuevamente.
 - Desde **Mi cuenta**, los clientes pueden editar su nombre y teléfono. Los cambios de correo exigen contraseña actual, confirmación por enlace en SMTP y revocan los tokens antiguos al verificarse.
-- Las recomendaciones son coincidencias informativas con el nombre y la descripción de productos en stock; no son consejo médico.
+- La calculadora IMC realiza el cálculo local para adultos y muestra una referencia general y el catálogo disponible; no diagnostica ni indica qué suplemento consumir, y no guarda los datos ingresados. Los menores de 18 años deben recibir una evaluación distinta.
+- El administrador puede bloquear/reactivar clientes (se revocan sus sesiones) y eliminar solo cuentas sin pedidos; el historial de ventas se conserva.
 - El pago se inicia en el checkout hospedado de Mercado Pago en modo sandbox y se verifica del lado del servidor; no hay cobros reales mientras `MERCADOPAGO_SANDBOX=true`. El usuario debe configurar su token de prueba localmente.
 - El costo de envío se configura mediante `SUPLEMENTOR_DELIVERY_FEE`. Los estados de preparación, envío y entrega los actualiza un administrador; no hay integración con transportadora ni rastreo real.
 - Los pedidos reservan stock al iniciar el pago. Los pedidos pendientes que el cliente abandone deben cancelarse desde Reportes para liberar existencias. Este flujo sandbox no sustituye webhooks, expiración automática de reservas ni conciliación requeridos en producción.

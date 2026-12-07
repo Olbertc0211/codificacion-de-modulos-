@@ -24,21 +24,6 @@ const elementos = {
     reportsLink: document.getElementById("reportsLink")
 };
 
-const perfilesRecomendacion = {
-    proteina: {
-        nombre: "productos con proteína",
-        palabrasClave: ["proteina", "whey", "suero", "caseina"]
-    },
-    entrenamiento: {
-        nombre: "productos relacionados con entrenamiento",
-        palabrasClave: ["creatina", "preentreno", "pre entreno", "beta alanina"]
-    },
-    bienestar: {
-        nombre: "vitaminas, minerales y omega",
-        palabrasClave: ["omega", "multivitamin", "vitamina", "mineral"]
-    }
-};
-
 let usuarioActual = null;
 let carrito = cargarCarrito();
 
@@ -94,7 +79,7 @@ function mensajeError(error) {
     }
 
     if (error.status === 403) {
-        return "Tu usuario no tiene permisos para realizar esta acción.";
+        return (error.data && error.data.message) || "Tu usuario no tiene permisos para realizar esta acción.";
     }
 
     if (error.status === 422 && error.data && error.data.errors) {
@@ -514,86 +499,99 @@ function normalizarTexto(valor) {
         .trim();
 }
 
-function buscarProductosRecomendados(productos, objetivo) {
-    const perfil = perfilesRecomendacion[objetivo];
-    if (!perfil) {
-        return [];
-    }
-
-    return productos
-        .filter((producto) => Number(producto.stock) > 0)
-        .map((producto) => {
-            const texto = normalizarTexto(`${producto.nombre} ${producto.descripcion}`);
-            const coincidencias = perfil.palabrasClave.filter((palabra) =>
-                texto.includes(normalizarTexto(palabra))
-            );
-
-            return { producto, coincidencias: coincidencias.length };
-        })
-        .filter((resultado) => resultado.coincidencias > 0)
-        .sort((primero, segundo) => segundo.coincidencias - primero.coincidencias)
-        .map(({ producto }) => producto);
-}
-
-function mostrarRecomendaciones() {
-    abrirModal("Encuentra productos para ti", `
-        <p>Elige qué tipo de producto quieres explorar. Buscaremos coincidencias en el nombre y la descripción de los artículos disponibles.</p>
-        <form id="recommendationForm" class="api-form">
-            <label for="recommendationGoal">¿Qué te interesa explorar?</label>
-            <select id="recommendationGoal" name="objetivo" required>
-                <option value="">Selecciona una opción</option>
-                <option value="proteina">Productos con proteína</option>
-                <option value="entrenamiento">Creatina y pre-entrenamiento</option>
-                <option value="bienestar">Vitaminas, minerales y omega</option>
-            </select>
-            <button type="submit">Ver recomendaciones</button>
-            <p class="api-message recommendation-status" role="status" aria-live="polite"></p>
+function mostrarCalculadoraIMC() {
+    abrirModal("Calculadora de IMC", `
+        <p>Calcula una referencia general para adultos y explora los productos disponibles en el catálogo.</p>
+        <form id="imcForm" class="api-form">
+            <label for="imcAge">Edad (años, solo adultos)</label>
+            <input id="imcAge" name="edad" type="number" min="18" max="120" step="1" required>
+            <label for="imcWeight">Peso (kg)</label>
+            <input id="imcWeight" name="peso" type="number" min="20" max="300" step="0.1" inputmode="decimal" required>
+            <label for="imcHeight">Estatura (cm)</label>
+            <input id="imcHeight" name="estatura" type="number" min="100" max="250" step="0.1" inputmode="decimal" required>
+            <button type="submit">Calcular y ver productos disponibles</button>
+            <p id="imcMessage" class="api-message" role="status" aria-live="polite"></p>
         </form>
-        <div id="recommendationResults" aria-live="polite"></div>
-        <p class="recommendation-disclaimer">Estas sugerencias solo organizan el catálogo; no son consejo médico ni sustituyen una alimentación equilibrada. Revisa los ingredientes y consulta a un profesional de salud si tienes dudas, una condición médica, tomas medicamentos o estás embarazada.</p>
+        <div id="imcResults" aria-live="polite"></div>
+        <p class="recommendation-disclaimer">El IMC es una referencia general, no diagnostica tu salud ni determina qué suplemento debes consumir. Las necesidades dependen de cada persona. Revisa ingredientes y consulta a un profesional de salud antes de cambiar tu alimentación o usar suplementos. Para menores de 18 años se requiere una evaluación distinta.</p>
     `);
 }
 
-async function mostrarResultadosRecomendacion(objetivo, formulario) {
-    const mensaje = formulario.querySelector(".api-message");
-    const resultados = document.getElementById("recommendationResults");
+async function calcularIMCYMostrarProductos(formulario) {
+    const datos = new FormData(formulario);
+    const edad = Number(datos.get("edad"));
+    const peso = Number(datos.get("peso"));
+    const estatura = Number(datos.get("estatura"));
+    const mensaje = document.getElementById("imcMessage");
+    const resultados = document.getElementById("imcResults");
     const boton = formulario.querySelector("button[type='submit']");
     boton.disabled = true;
-    mensaje.textContent = "Buscando productos disponibles...";
+    mensaje.textContent = "Calculando y consultando el catálogo...";
     mensaje.classList.remove("is-error");
     resultados.innerHTML = "";
 
     try {
-        const respuesta = await apiRequest("/productos");
-        const perfil = perfilesRecomendacion[objetivo];
-        const recomendaciones = buscarProductosRecomendados(respuesta.datos || [], objetivo);
-
-        if (!recomendaciones.length) {
-            resultados.innerHTML = `
-                <p>No encontramos coincidencias disponibles para esta opción.</p>
-                <button type="button" onclick="mostrarProductos()">Ver todo el catálogo</button>
-            `;
-            mensaje.textContent = "";
-            return;
+        if (
+            !Number.isInteger(edad) || edad < 18 || edad > 120
+            || !Number.isFinite(peso) || peso < 20 || peso > 300
+            || !Number.isFinite(estatura) || estatura < 100 || estatura > 250
+        ) {
+            throw new Error("Verifica la edad adulta, el peso y la estatura ingresados.");
         }
 
+        const imc = peso / ((estatura / 100) ** 2);
+        const interpretacion = imc < 18.5
+            ? "Por debajo del intervalo de referencia para adultos."
+            : imc < 25
+                ? "Dentro del intervalo de referencia para adultos."
+                : "Por encima del intervalo de referencia para adultos.";
+
         resultados.innerHTML = `
-            <div class="cards-grid">
-                ${recomendaciones.map((producto) => `
-                    <article class="card">
-                        ${imagenProductoHTML(producto)}
-                        <h3>${escaparHTML(producto.nombre)}</h3>
-                        <p>${escaparHTML(producto.descripcion)}</p>
-                        <p>${formatearPrecio(Number(producto.precio))} · Stock: ${Number(producto.stock)}</p>
-                        <p class="recommendation-reason">Coincide con ${escaparHTML(perfil.nombre)} por su nombre o descripción.</p>
-                        <button type="button" onclick="agregarCarrito(${Number(producto.id)})">Agregar al carrito</button>
-                    </article>
-                `).join("")}
-            </div>
+            <section class="imc-result">
+                <h3>El IMC de la persona es ${imc.toFixed(1)}</h3>
+                <p class="imc-formula">${peso.toFixed(1)} kg ÷ (${(estatura / 100).toFixed(2)} m × ${(estatura / 100).toFixed(2)} m) = ${imc.toFixed(1)}</p>
+                <p>${interpretacion}</p>
+                <p>Este resultado no es un diagnóstico y no se usa para escoger suplementos.</p>
+            </section>
+            <section id="imcProductResults" class="imc-products">
+                <h3>Productos disponibles para explorar</h3>
+                <p>Consultando el catálogo...</p>
+            </section>
         `;
-        mensaje.textContent = `Encontramos ${recomendaciones.length} ${recomendaciones.length === 1 ? "opción disponible" : "opciones disponibles"}.`;
+        mensaje.textContent = "";
+
+        try {
+            const respuesta = await apiRequest("/productos");
+            const productos = (respuesta.datos || []).filter((producto) => Number(producto.stock) > 0);
+            const contenedor = document.getElementById("imcProductResults");
+            contenedor.innerHTML = `
+                <h3>Productos disponibles para explorar</h3>
+                <p>El IMC no recomienda productos. Revisa cada descripción e ingredientes y elige según tus propias necesidades.</p>
+                ${productos.length ? `
+                    <div class="cards-grid">
+                        ${productos.map((producto) => `
+                            <article class="card">
+                                ${imagenProductoHTML(producto)}
+                                <h4>${escaparHTML(producto.nombre)}</h4>
+                                <p>${escaparHTML(producto.descripcion)}</p>
+                                <p>${formatearPrecio(Number(producto.precio))} · Stock: ${Number(producto.stock)}</p>
+                                <button type="button" onclick="agregarCarrito(${Number(producto.id)})">Agregar al carrito</button>
+                            </article>
+                        `).join("")}
+                    </div>
+                ` : "<p>En este momento no hay productos disponibles.</p>"}
+                <button type="button" class="imc-catalog-button" onclick="mostrarProductos()">Buscar en todo el catálogo</button>
+            `;
+        } catch (error) {
+            console.error("No fue posible consultar productos disponibles:", error);
+            document.getElementById("imcProductResults").innerHTML = `
+                <h3>Productos disponibles</h3>
+                <p class="api-message">${escaparHTML(mensajeError(error))}</p>
+                <button type="button" class="imc-catalog-button" onclick="mostrarProductos()">Reintentar en el catálogo</button>
+            `;
+        }
     } catch (error) {
-        console.error("No fue posible buscar recomendaciones:", error);
+        console.error("No fue posible calcular el IMC:", error);
         mensaje.textContent = mensajeError(error);
         mensaje.classList.add("is-error");
     } finally {
@@ -802,6 +800,37 @@ function formatearPrecio(valor) {
     }).format(valor);
 }
 
+function formatearFecha(valor) {
+    const fecha = new Date(valor);
+    if (Number.isNaN(fecha.getTime())) {
+        return "Fecha no disponible";
+    }
+
+    return new Intl.DateTimeFormat("es-CO", {
+        dateStyle: "medium",
+        timeStyle: "short"
+    }).format(fecha);
+}
+
+function detalleProductosVentaHTML(venta) {
+    const productos = Array.isArray(venta.details) ? venta.details : [];
+    if (!productos.length) {
+        return "<p>Este pedido no tiene productos detallados.</p>";
+    }
+
+    return `
+        <ul class="order-product-list">
+            ${productos.map((detalle) => {
+                const nombre = detalle.product?.nombre || "Producto no disponible";
+                const cantidad = Number(detalle.cantidad);
+                const precio = Number(detalle.precio_unitario);
+
+                return `<li>${escaparHTML(nombre)} × ${cantidad} · ${formatearPrecio(precio * cantidad)}</li>`;
+            }).join("")}
+        </ul>
+    `;
+}
+
 async function mostrarMisPedidos() {
     const lista = document.getElementById("myOrdersList");
     lista.innerHTML = "<p>Cargando pedidos...</p>";
@@ -809,12 +838,16 @@ async function mostrarMisPedidos() {
         const respuesta = await apiRequest("/mis-ventas");
         const ventas = respuesta.datos || [];
         lista.innerHTML = ventas.length ? ventas.map((venta) => `
-            <article class="item">
-                <strong>Pedido #${Number(venta.id)}</strong>
-                <span>Pago: ${escaparHTML(venta.estado_pago)}</span>
-                <span>Envío: ${escaparHTML(venta.estado_envio)}</span>
-                <span>Total: ${formatearPrecio(Number(venta.total))}</span>
-                <span>${escaparHTML(venta.direccion_envio)}, ${escaparHTML(venta.ciudad_envio)}</span>
+            <article class="item order-history-item">
+                <div class="order-history-heading">
+                    <strong>Pedido #${Number(venta.id)}</strong>
+                    <span>${escaparHTML(formatearFecha(venta.creado_en))}</span>
+                </div>
+                ${detalleProductosVentaHTML(venta)}
+                <p>Envío: ${formatearPrecio(Number(venta.costo_envio || 0))}</p>
+                <p>Pago: <strong>${escaparHTML(venta.estado_pago)}</strong> · Envío: <strong>${escaparHTML(venta.estado_envio)}</strong></p>
+                <p class="order-history-total">Total: ${formatearPrecio(Number(venta.total))}</p>
+                <p>Dirección: ${escaparHTML(venta.direccion_envio)}, ${escaparHTML(venta.ciudad_envio)}, ${escaparHTML(venta.departamento_envio)}</p>
                 ${venta.estado_pago === "pendiente" && venta.pago_id ? `
                     <button type="button" onclick="actualizarPago(${Number(venta.id)})">Actualizar estado del pago</button>
                 ` : ""}
@@ -933,8 +966,15 @@ async function mostrarUsuarios() {
         const filas = usuarios.map((usuario) => `
             <div class="item usuario-item">
                 <i class="fa-solid ${usuario.rol === "Administrador" ? "fa-user-shield" : "fa-user"}" aria-hidden="true"></i>
-                <span><strong>${escaparHTML(usuario.nombre)}</strong><br>${escaparHTML(usuario.correo)}</span>
+                <span class="usuario-identidad"><strong>${escaparHTML(usuario.nombre)}</strong><br>${escaparHTML(usuario.correo)}</span>
                 <span class="role-badge${usuario.rol === "Administrador" ? " role-badge-admin" : ""}">${escaparHTML(usuario.rol)}</span>
+                ${usuario.rol === "Cliente" ? `
+                    <span class="role-badge${usuario.bloqueado_en ? " role-badge-blocked" : ""}">${usuario.bloqueado_en ? "Bloqueado" : "Activo"}</span>
+                    <div class="user-actions">
+                        <button type="button" class="user-action-button" onclick="actualizarBloqueoCliente(${Number(usuario.id)}, ${!usuario.bloqueado_en})">${usuario.bloqueado_en ? "Reactivar" : "Bloquear"}</button>
+                        <button type="button" class="user-action-button user-delete-button" onclick="eliminarCuentaCliente(${Number(usuario.id)})">Borrar</button>
+                    </div>
+                ` : ""}
             </div>
         `).join("");
 
@@ -962,7 +1002,11 @@ async function mostrarUsuarios() {
                 <p>Solo se muestran clientes que dieron su consentimiento. Configura SMTP antes de enviar y usa recomendaciones informativas, no médicas.</p>
                 <div id="recommendationRecipients"><p>Cargando clientes...</p></div>
             </section>
-            <div class="lista">${filas || "<p>No hay usuarios.</p>"}</div>
+            <section class="api-form">
+                <h3>Cuentas registradas</h3>
+                <p>Bloquear impide iniciar sesión y conserva los pedidos. Solo se pueden borrar clientes sin pedidos asociados.</p>
+                <div class="lista">${filas || "<p>No hay usuarios.</p>"}</div>
+            </section>
         `;
         await mostrarRecomendacionesCorreo();
     } catch (error) {
@@ -972,6 +1016,37 @@ async function mostrarUsuarios() {
 
 function cerrarUsuarios() {
     elementos.usuariosModal.classList.add("hidden");
+}
+
+async function actualizarBloqueoCliente(usuarioId, bloquear) {
+    const accion = bloquear ? "bloquear" : "reactivar";
+    if (!confirm(`¿Deseas ${accion} esta cuenta de cliente?`)) {
+        return;
+    }
+
+    try {
+        await apiRequest(`/usuarios/${usuarioId}/bloqueo`, {
+            method: "PUT",
+            body: JSON.stringify({ bloqueado: bloquear })
+        });
+        await mostrarUsuarios();
+    } catch (error) {
+        alert(mensajeError(error));
+    }
+}
+
+async function eliminarCuentaCliente(usuarioId) {
+    if (!confirm("¿Borrar definitivamente esta cuenta? Solo se permite si el cliente no tiene pedidos.")) {
+        return;
+    }
+
+    try {
+        const respuesta = await apiRequest(`/usuarios/${usuarioId}`, { method: "DELETE" });
+        alert(respuesta.mensaje);
+        await mostrarUsuarios();
+    } catch (error) {
+        alert(mensajeError(error));
+    }
 }
 
 async function mostrarReportes() {
@@ -991,11 +1066,17 @@ async function mostrarReportes() {
             .filter((venta) => venta.estado_pago === "aprobado")
             .reduce((suma, venta) => suma + Number(venta.total), 0);
         const filas = ventas.map((venta) => `
-            <div class="item">
+            <article class="item order-history-item">
                 <i class="fa-solid fa-receipt" aria-hidden="true"></i>
-                <div>
-                    <strong>Pedido #${Number(venta.id)}</strong> · ${escaparHTML(venta.user.nombre)}
-                    <p>${formatearPrecio(Number(venta.total))} · Pago: ${escaparHTML(venta.estado_pago)} · Envío: ${escaparHTML(venta.estado_envio)}</p>
+                <div class="order-history-content">
+                    <div class="order-history-heading">
+                        <strong>Pedido #${Number(venta.id)} · ${escaparHTML(venta.user.nombre)}</strong>
+                        <span>${escaparHTML(venta.user.correo)} · ${escaparHTML(formatearFecha(venta.creado_en))}</span>
+                    </div>
+                    ${detalleProductosVentaHTML(venta)}
+                    <p>Envío: ${formatearPrecio(Number(venta.costo_envio || 0))}</p>
+                    <p>Pago: <strong>${escaparHTML(venta.estado_pago)}</strong> · Envío: <strong>${escaparHTML(venta.estado_envio)}</strong></p>
+                    <p class="order-history-total">Total: ${formatearPrecio(Number(venta.total))}</p>
                     <p>${escaparHTML(venta.direccion_envio)}, ${escaparHTML(venta.ciudad_envio)}, ${escaparHTML(venta.departamento_envio)} · ${escaparHTML(venta.telefono_envio)}</p>
                     ${venta.estado_pago === "aprobado" ? `
                         <label>Estado del envío
@@ -1010,7 +1091,7 @@ async function mostrarReportes() {
                         <button type="button" onclick="cancelarPedido(${Number(venta.id)})">Cancelar y liberar inventario</button>
                     ` : ""}
                 </div>
-            </div>
+            </article>
         `).join("");
 
         lista.innerHTML = `
@@ -1120,12 +1201,9 @@ async function manejarFormularioAPI(evento) {
         return;
     }
 
-    if (formulario.id === "recommendationForm") {
+    if (formulario.id === "imcForm") {
         evento.preventDefault();
-        await mostrarResultadosRecomendacion(
-            new FormData(formulario).get("objetivo"),
-            formulario
-        );
+        await calcularIMCYMostrarProductos(formulario);
         return;
     }
 

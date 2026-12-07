@@ -346,9 +346,10 @@ body{
     display:flex;
     align-items:center;
     gap:12px;
+    flex-wrap:wrap;
 }
 
-.usuario-item > span:first-of-type{
+.usuario-item .usuario-identidad{
     flex:1;
     min-width:0;
     overflow-wrap:anywhere;
@@ -370,6 +371,120 @@ body{
 .role-badge-admin{
     border-color:var(--verde);
     color:var(--verde);
+}
+
+.role-badge-blocked{
+    border-color:#ff8c8c;
+    color:#ffb3b3;
+}
+
+.user-actions{
+    display:flex;
+    flex:1 0 100%;
+    justify-content:flex-end;
+    gap:8px;
+}
+
+.modal-content button.user-action-button{
+    width:auto;
+    margin:0;
+    padding:8px 12px;
+    border:1px solid rgba(0,255,153,.35);
+    background:#202020;
+    color:#fff;
+}
+
+.modal-content button.user-action-button:hover{
+    border-color:var(--verde);
+}
+
+.modal-content button.user-delete-button{
+    border-color:rgba(255,140,140,.55);
+    color:#ffb3b3;
+}
+
+.imc-result,
+.imc-products{
+    margin:18px 0;
+    padding:18px;
+    border:1px solid rgba(0,255,153,.22);
+    border-radius:14px;
+    background:#151515;
+    text-align:left;
+}
+
+.imc-result h3,
+.imc-products h3{
+    color:var(--verde);
+}
+
+.imc-result h3{
+    font-size:24px;
+}
+
+.imc-formula{
+    padding:12px;
+    border-radius:8px;
+    background:#202020;
+    color:#fff !important;
+    font-size:18px !important;
+    font-weight:bold;
+    text-align:center;
+}
+
+.imc-result p,
+.imc-products > p{
+    color:#d5d5d5;
+    line-height:1.6;
+}
+
+.imc-catalog-button{
+    margin-top:12px !important;
+}
+
+.order-history-item{
+    display:block;
+    margin:12px 0;
+    text-align:left;
+}
+
+.order-history-content{
+    min-width:0;
+    flex:1;
+}
+
+.order-history-heading{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    gap:6px 16px;
+    margin-bottom:8px;
+}
+
+.order-history-heading span{
+    color:#c7c7c7;
+    font-size:13px;
+}
+
+.order-product-list{
+    margin:10px 0;
+    padding-left:22px;
+    color:#e4e4e4;
+}
+
+.order-product-list li{
+    margin:5px 0;
+}
+
+.order-history-item p{
+    margin:7px 0;
+    overflow-wrap:anywhere;
+}
+
+.order-history-total{
+    color:var(--verde);
+    font-size:17px !important;
+    font-weight:bold;
 }
 
 .role-help{

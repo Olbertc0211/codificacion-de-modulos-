@@ -152,6 +152,8 @@ Este checkout es para pruebas. Antes de cobros reales se requiere configurar pro
 | `PUT` | `/api/inventario/{id}` | Administrador |
 | `GET` | `/api/usuarios` | Administrador |
 | `POST` | `/api/usuarios` | Administrador |
+| `PUT` | `/api/usuarios/{id}/bloqueo` | Administrador; bloquea/reactiva clientes y revoca tokens al bloquear |
+| `DELETE` | `/api/usuarios/{id}` | Administrador; solo clientes sin pedidos |
 | `GET` | `/api/usuarios/recomendaciones` | Administrador |
 | `POST` | `/api/usuarios/{id}/recomendaciones` | Administrador, requiere SMTP y consentimiento |
 | `GET` | `/api/ventas` | Administrador |
@@ -190,4 +192,4 @@ Las migraciones Laravel describen las tablas `usuarios`, `productos`, `ventas` y
 
 ## Pruebas
 
-Las pruebas de `tests/Feature/ApiTest.php` comprueban registro y consentimiento de clientes, inicio de sesión, permisos, preferencias de pago sandbox, reserva y liberación de inventario y envío de recomendaciones con consentimiento. El seed agrega cinco productos de demostración para que el catálogo no aparezca vacío. Ejecútalas desde `laravel-backend` con `php artisan test`. El repositorio incluye `composer.lock` para instalar las mismas versiones de dependencias con `composer install`.
+Las pruebas de `tests/Feature/ApiTest.php` comprueban registro y consentimiento de clientes, inicio de sesión, permisos, bloqueo y borrado seguro de cuentas, preferencias de pago sandbox, reserva y liberación de inventario y envío de recomendaciones con consentimiento. El seed agrega cinco productos de demostración para que el catálogo no aparezca vacío. Ejecútalas desde `laravel-backend` con `php artisan test`. El repositorio incluye `composer.lock` para instalar las mismas versiones de dependencias con `composer install`.

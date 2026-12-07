@@ -9,13 +9,14 @@ Suplementor es una aplicación web académica para consultar productos y adminis
 - Inicio y cierre de sesión con tokens bearer de Laravel Sanctum.
 - Registro público de clientes con correo único, contraseña confirmada e inicio de sesión automático; el formulario no permite asignar roles privilegiados.
 - Checkout de prueba con Mercado Pago, cálculo de costo de envío y reserva de inventario por pedido.
-- Consulta de pedidos propios y estados de pago/envío; administración manual del seguimiento local de envíos.
+- Historial detallado de compras para clientes y administradores, con productos, cantidades, valores, fecha y estados de pago/envío.
 - Recomendaciones de productos por correo enviadas manualmente a clientes que dieron su consentimiento, el cual pueden retirar.
+- Calculadora informativa de IMC para adultos que permite explorar los productos disponibles sin usar el resultado como indicación médica o recomendación de suplementos.
+- Administración de cuentas de clientes: bloqueo reversible con revocación de sesiones y eliminación únicamente si no existen pedidos asociados.
 - Gestión de cuentas y roles; solo un administrador autenticado puede crear otros administradores.
 - Consulta del perfil, actualización de nombre y teléfono, cambio verificado de correo y cambio de contraseña.
 - Consulta y mantenimiento de productos.
 - Carga y reemplazo de imágenes desde el panel, y selección administrativa de destacados del inicio.
-- Sugerencias informativas de productos según coincidencias en su nombre y descripción.
 - Actualización del inventario.
 - Registro de ventas con detalle de productos y actualización del stock.
 - Reporte de ventas registradas para administradores.

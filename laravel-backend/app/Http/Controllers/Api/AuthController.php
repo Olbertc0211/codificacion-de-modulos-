@@ -67,6 +67,12 @@ class AuthController extends Controller
             ], 401);
         }
 
+        if ($user->bloqueado_en) {
+            return response()->json([
+                "message" => "Esta cuenta está bloqueada. Comunícate con el administrador.",
+            ], 403);
+        }
+
         $token = $user->createToken("suplementor-api")->plainTextToken;
 
         return response()->json([

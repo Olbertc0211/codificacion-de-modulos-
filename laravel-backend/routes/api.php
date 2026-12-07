@@ -50,6 +50,8 @@ Route::middleware("auth:sanctum")->group(function (): void {
     Route::middleware("admin")->group(function (): void {
         Route::get("/usuarios", [UserController::class, "index"]);
         Route::post("/usuarios", [UserController::class, "store"]);
+        Route::put("/usuarios/{user}/bloqueo", [UserController::class, "updateBlockStatus"]);
+        Route::delete("/usuarios/{user}", [UserController::class, "destroy"]);
         Route::get("/usuarios/recomendaciones", [UserController::class, "recommendationRecipients"]);
         Route::post("/usuarios/{user}/recomendaciones", [UserController::class, "sendRecommendation"])
             ->middleware("throttle:10,1");

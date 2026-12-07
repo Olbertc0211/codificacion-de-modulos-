@@ -124,6 +124,182 @@ class ApiTest extends TestCase
             ->assertJsonStructure(["token", "usuario" => ["id", "nombre", "correo"]]);
     }
 
+    public function test_administrator_can_block_and_reactivate_a_customer_account(): void
+    {
+        $administrator = User::query()->create([
+            "nombre" => "Admin",
+            "correo" => "admin-bloqueo@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Administrador",
+        ]);
+        $client = User::query()->create([
+            "nombre" => "Cliente",
+            "correo" => "cliente-bloqueo@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $client->createToken("browser");
+
+        $this->actingAs($administrator, "sanctum")
+            ->putJson("/api/usuarios/{$client->id}/bloqueo", ["bloqueado" => true])
+            ->assertOk()
+            ->assertJsonPath("usuario.rol", "Cliente");
+
+        $this->assertNotNull($client->fresh()->bloqueado_en);
+        $this->assertDatabaseMissing("personal_access_tokens", ["tokenable_id" => $client->id]);
+        $this->postJson("/api/auth/login", [
+            "correo" => "cliente-bloqueo@example.test",
+            "password" => "correct-horse",
+        ])->assertForbidden()->assertJsonPath(
+            "message",
+            "Esta cuenta está bloqueada. Comunícate con el administrador."
+        );
+
+        $this->putJson("/api/usuarios/{$client->id}/bloqueo", ["bloqueado" => false])
+            ->assertOk()
+            ->assertJsonPath("usuario.bloqueado_en", null);
+        $this->postJson("/api/auth/login", [
+            "correo" => "cliente-bloqueo@example.test",
+            "password" => "correct-horse",
+        ])->assertOk();
+    }
+
+    public function test_administrator_can_delete_only_customers_without_sales(): void
+    {
+        $administrator = User::query()->create([
+            "nombre" => "Admin",
+            "correo" => "admin-borrar@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Administrador",
+        ]);
+        $clientWithoutSales = User::query()->create([
+            "nombre" => "Cliente sin pedidos",
+            "correo" => "sin-pedidos@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $clientWithSales = User::query()->create([
+            "nombre" => "Cliente con pedidos",
+            "correo" => "con-pedidos@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        Sale::query()->create([
+            "usuario_id" => $clientWithSales->id,
+            "total" => 10000,
+            "direccion_envio" => "Calle 1",
+            "ciudad_envio" => "Bogota",
+            "departamento_envio" => "Cundinamarca",
+            "telefono_envio" => "3001234567",
+        ]);
+
+        $this->actingAs($administrator, "sanctum")
+            ->deleteJson("/api/usuarios/{$clientWithoutSales->id}")
+            ->assertOk();
+        $this->assertDatabaseMissing("usuarios", ["id" => $clientWithoutSales->id]);
+
+        $this->deleteJson("/api/usuarios/{$clientWithSales->id}")
+            ->assertConflict()
+            ->assertJsonPath(
+                "message",
+                "No se puede borrar este cliente porque tiene pedidos asociados. Puedes bloquear su cuenta para impedir el acceso y conservar el historial."
+            );
+        $this->assertDatabaseHas("usuarios", ["id" => $clientWithSales->id]);
+        $this->assertDatabaseHas("ventas", ["usuario_id" => $clientWithSales->id]);
+
+        $this->deleteJson("/api/usuarios/{$administrator->id}")
+            ->assertForbidden();
+        $this->assertDatabaseHas("usuarios", ["id" => $administrator->id]);
+    }
+
+    public function test_customer_and_administrator_can_view_order_history_with_product_details(): void
+    {
+        $administrator = User::query()->create([
+            "nombre" => "Admin",
+            "correo" => "admin-historial@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Administrador",
+        ]);
+        $client = User::query()->create([
+            "nombre" => "Cliente historial",
+            "correo" => "cliente-historial@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $otherClient = User::query()->create([
+            "nombre" => "Otro cliente",
+            "correo" => "otro-historial@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $product = Product::query()->create([
+            "nombre" => "Proteína de historial",
+            "descripcion" => "Producto para validar el detalle del pedido",
+            "precio" => 25000,
+            "stock" => 5,
+        ]);
+
+        $createSale = function (User $owner, int $quantity) use ($product): Sale {
+            $sale = Sale::query()->create([
+                "usuario_id" => $owner->id,
+                "total" => 25000 * $quantity,
+                "direccion_envio" => "Calle 10",
+                "ciudad_envio" => "Bogota",
+                "departamento_envio" => "Cundinamarca",
+                "telefono_envio" => "3001234567",
+            ]);
+            $sale->details()->create([
+                "producto_id" => $product->id,
+                "cantidad" => $quantity,
+                "precio_unitario" => $product->precio,
+            ]);
+
+            return $sale;
+        };
+        $clientSale = $createSale($client, 2);
+        $otherSale = $createSale($otherClient, 1);
+
+        $this->actingAs($client, "sanctum")
+            ->getJson("/api/mis-ventas")
+            ->assertOk()
+            ->assertJsonCount(1, "datos")
+            ->assertJsonPath("datos.0.id", $clientSale->id)
+            ->assertJsonPath("datos.0.details.0.cantidad", 2)
+            ->assertJsonPath("datos.0.details.0.product.nombre", "Proteína de historial")
+            ->assertJsonPath("datos.0.costo_envio", "0.00");
+
+        $this->actingAs($administrator, "sanctum")
+            ->getJson("/api/ventas")
+            ->assertOk()
+            ->assertJsonCount(2, "datos")
+            ->assertJsonPath("datos.0.user.correo", "otro-historial@example.test")
+            ->assertJsonPath("datos.0.details.0.product.nombre", "Proteína de historial")
+            ->assertJsonPath("datos.1.user.correo", "cliente-historial@example.test")
+            ->assertJsonPath("datos.1.details.0.cantidad", 2);
+
+        $this->actingAs($client, "sanctum")
+            ->getJson("/api/ventas")
+            ->assertForbidden();
+    }
+
+    public function test_non_administrator_cannot_block_or_delete_customers(): void
+    {
+        $client = User::query()->create([
+            "nombre" => "Cliente",
+            "correo" => "cliente-no-admin@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+
+        $this->actingAs($client, "sanctum")
+            ->putJson("/api/usuarios/{$client->id}/bloqueo", ["bloqueado" => true])
+            ->assertForbidden();
+        $this->deleteJson("/api/usuarios/{$client->id}")
+            ->assertForbidden();
+        $this->assertNull($client->fresh()->bloqueado_en);
+        $this->assertDatabaseHas("usuarios", ["id" => $client->id]);
+    }
+
     public function test_public_registration_creates_a_client_and_returns_a_token(): void
     {
         $respuesta = $this->postJson("/api/auth/register", [

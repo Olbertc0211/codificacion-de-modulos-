@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Mail\RecommendationMail;
+use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
@@ -52,6 +54,7 @@ class UserController extends Controller
             "datos" => User::query()
                 ->where("rol", "Cliente")
                 ->where("acepta_recomendaciones", true)
+                ->whereNull("bloqueado_en")
                 ->orderBy("nombre")
                 ->get(["id", "nombre", "correo", "acepta_recomendaciones"]),
         ]);
@@ -82,5 +85,60 @@ class UserController extends Controller
         return response()->json([
             "mensaje" => "Recomendacion enviada a " . $user->correo . ".",
         ]);
+    }
+
+    public function updateBlockStatus(Request $request, User $user): JsonResponse
+    {
+        abort_unless($user->rol === "Cliente", 403, "Solo se pueden bloquear cuentas de clientes.");
+        $datos = $request->validate([
+            "bloqueado" => ["required", "boolean"],
+        ]);
+
+        $usuario = DB::transaction(function () use ($user, $datos): User {
+            $usuario = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($usuario->rol === "Cliente", 403, "Solo se pueden bloquear cuentas de clientes.");
+
+            $usuario->bloqueado_en = $datos["bloqueado"] ? now() : null;
+            $usuario->save();
+            if ($datos["bloqueado"]) {
+                $usuario->tokens()->delete();
+            }
+
+            return $usuario->refresh();
+        });
+
+        return response()->json([
+            "mensaje" => $datos["bloqueado"]
+                ? "Cliente bloqueado y sesiones revocadas."
+                : "Cliente reactivado. Debe iniciar sesión nuevamente.",
+            "usuario" => $usuario,
+        ]);
+    }
+
+    public function destroy(User $user): JsonResponse
+    {
+        abort_unless($user->rol === "Cliente", 403, "Solo se pueden borrar cuentas de clientes.");
+
+        $eliminado = DB::transaction(function () use ($user): bool {
+            $usuario = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($usuario->rol === "Cliente", 403, "Solo se pueden borrar cuentas de clientes.");
+
+            if (Sale::query()->where("usuario_id", $usuario->id)->exists()) {
+                return false;
+            }
+
+            $usuario->tokens()->delete();
+            $usuario->delete();
+
+            return true;
+        });
+
+        if (!$eliminado) {
+            return response()->json([
+                "message" => "No se puede borrar este cliente porque tiene pedidos asociados. Puedes bloquear su cuenta para impedir el acceso y conservar el historial.",
+            ], 409);
+        }
+
+        return response()->json(["mensaje" => "Cuenta de cliente eliminada."]);
     }
 }
