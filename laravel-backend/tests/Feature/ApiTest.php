@@ -698,6 +698,7 @@ class ApiTest extends TestCase
         config([
             "services.mercadopago.access_token" => "TEST-token",
             "services.mercadopago.sandbox" => true,
+            "services.mercadopago.demo_payments" => false,
             "suplementor.delivery_fee" => 8000,
         ]);
         Http::fake([
@@ -756,6 +757,7 @@ class ApiTest extends TestCase
         config([
             "services.mercadopago.access_token" => "TEST-token",
             "services.mercadopago.sandbox" => true,
+            "services.mercadopago.demo_payments" => false,
             "suplementor.delivery_fee" => 0,
         ]);
         $saleId = null;
@@ -815,6 +817,7 @@ class ApiTest extends TestCase
         config([
             "services.mercadopago.access_token" => "TEST-token",
             "services.mercadopago.sandbox" => true,
+            "services.mercadopago.demo_payments" => false,
             "suplementor.delivery_fee" => 0,
         ]);
         $saleId = null;
@@ -872,9 +875,145 @@ class ApiTest extends TestCase
         $this->assertSame(1, $product->fresh()->stock);
     }
 
+    public function test_local_demo_checkout_simulates_both_results_without_payment_or_inventory_changes(): void
+    {
+        config([
+            "app.env" => "testing",
+            "services.mercadopago.access_token" => null,
+            "services.mercadopago.demo_payments" => true,
+            "suplementor.delivery_fee" => 0,
+        ]);
+        Http::preventStrayRequests();
+        $client = User::query()->create([
+            "nombre" => "Cliente demo",
+            "correo" => "demo@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $product = Product::query()->create([
+            "nombre" => "Proteína de demostración",
+            "descripcion" => "Producto para probar el modo local",
+            "precio" => 120000,
+            "stock" => 2,
+        ]);
+        $datosPedido = [
+            "direccion_envio" => "Calle 10 # 20-30",
+            "ciudad_envio" => "Bogota",
+            "departamento_envio" => "Cundinamarca",
+            "telefono_envio" => "3001234567",
+            "productos" => [["producto_id" => $product->id, "cantidad" => 1]],
+        ];
+
+        $this->getJson("/api/configuracion/checkout")
+            ->assertOk()
+            ->assertJsonPath("modo_demo", true);
+        $pedidoAprobado = $this->actingAs($client, "sanctum")
+            ->postJson("/api/ventas", $datosPedido)
+            ->assertCreated()
+            ->assertJsonPath("modo_demo", true)
+            ->assertJsonPath("venta.estado_pago", "pendiente")
+            ->json("venta");
+
+        $this->postJson("/api/ventas/{$pedidoAprobado["id"]}/pago/demo", [
+            "resultado" => "aprobado",
+        ])
+            ->assertOk()
+            ->assertJsonPath("venta.estado_pago", "demo_aprobado")
+            ->assertJsonPath("venta.pago_id", "DEMO-{$pedidoAprobado["id"]}");
+
+        $administrator = User::query()->create([
+            "nombre" => "Admin",
+            "correo" => "demo-admin@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Administrador",
+        ]);
+        $this->actingAs($administrator, "sanctum")
+            ->postJson("/api/ventas/{$pedidoAprobado["id"]}/cancelar")
+            ->assertOk()
+            ->assertJsonPath("venta.estado_pago", "cancelado");
+
+        $this->actingAs($client, "sanctum");
+        $pedidoRechazado = $this->postJson("/api/ventas", $datosPedido)
+            ->assertCreated()
+            ->json("venta");
+        $this->postJson("/api/ventas/{$pedidoRechazado["id"]}/pago/demo", [
+            "resultado" => "rechazado",
+        ])
+            ->assertOk()
+            ->assertJsonPath("venta.estado_pago", "demo_rechazado");
+
+        $this->assertSame(2, $product->fresh()->stock);
+        Http::assertNothingSent();
+    }
+
+    public function test_demo_payments_are_disabled_outside_local_environment_and_only_owner_can_simulate(): void
+    {
+        config([
+            "app.env" => "production",
+            "services.mercadopago.access_token" => null,
+            "services.mercadopago.demo_payments" => true,
+            "suplementor.delivery_fee" => 0,
+        ]);
+        $this->app["env"] = "production";
+        $client = User::query()->create([
+            "nombre" => "Cliente",
+            "correo" => "demo-owner@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+        $product = Product::query()->create([
+            "nombre" => "Proteína",
+            "descripcion" => "Suplemento de prueba",
+            "precio" => 120000,
+            "stock" => 2,
+        ]);
+        $datosPedido = [
+            "direccion_envio" => "Calle 10 # 20-30",
+            "ciudad_envio" => "Bogota",
+            "departamento_envio" => "Cundinamarca",
+            "telefono_envio" => "3001234567",
+            "productos" => [["producto_id" => $product->id, "cantidad" => 1]],
+        ];
+
+        $this->getJson("/api/configuracion/checkout")
+            ->assertOk()
+            ->assertJsonPath("modo_demo", false);
+        $this->actingAs($client, "sanctum")
+            ->postJson("/api/ventas", $datosPedido)
+            ->assertServiceUnavailable();
+        $this->assertDatabaseCount("ventas", 0);
+
+        $this->app["env"] = "testing";
+        $pedido = $this->postJson("/api/ventas", $datosPedido)
+            ->assertCreated()
+            ->json("venta");
+        $otroCliente = User::query()->create([
+            "nombre" => "Otro cliente",
+            "correo" => "demo-other@example.test",
+            "password" => Hash::make("correct-horse"),
+            "rol" => "Cliente",
+        ]);
+
+        $this->actingAs($otroCliente, "sanctum")
+            ->postJson("/api/ventas/{$pedido["id"]}/pago/demo", ["resultado" => "aprobado"])
+            ->assertForbidden();
+
+        $this->app["env"] = "production";
+        $this->actingAs($client, "sanctum")
+            ->postJson("/api/ventas/{$pedido["id"]}/pago/demo", ["resultado" => "aprobado"])
+            ->assertNotFound();
+        $this->assertDatabaseHas("ventas", [
+            "id" => $pedido["id"],
+            "estado_pago" => "pendiente",
+        ]);
+    }
+
     public function test_checkout_requires_mercado_pago_credentials_before_reserving_stock(): void
     {
-        config(["services.mercadopago.access_token" => null]);
+        config([
+            "services.mercadopago.access_token" => null,
+            "services.mercadopago.demo_payments" => false,
+        ]);
         $client = User::query()->create([
             "nombre" => "Cliente",
             "correo" => "sin-pago@example.test",

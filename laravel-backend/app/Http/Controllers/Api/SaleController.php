@@ -49,12 +49,13 @@ class SaleController extends Controller
             "telefono_envio" => ["required", "string", "max:30"],
         ]);
 
+        $modoDemo = $this->demoPaymentsEnabled();
         $accessToken = config("services.mercadopago.access_token");
-        if (
+        if (!$modoDemo && (
             !is_string($accessToken)
             || !str_starts_with($accessToken, "TEST-")
             || !config("services.mercadopago.sandbox")
-        ) {
+        )) {
             return response()->json([
                 "message" => "Configura un Access Token de prueba TEST- y conserva el modo sandbox. No se aceptan credenciales de producción.",
             ], 503);
@@ -121,6 +122,14 @@ class SaleController extends Controller
 
             return $sale->load("details.product");
         }, attempts: 3);
+
+        if ($modoDemo) {
+            return response()->json([
+                "mensaje" => "Pedido de demostración creado. No se realizó ningún cobro.",
+                "modo_demo" => true,
+                "venta" => $sale->fresh()->load("details.product"),
+            ], 201);
+        }
 
         try {
             $items = $sale->details->map(fn ($detail): array => [
@@ -203,6 +212,46 @@ class SaleController extends Controller
             "venta" => $sale->fresh()->load("details.product"),
             "url_pago" => $paymentUrl,
         ], 201);
+    }
+
+    public function simulateDemoPayment(Request $request, Sale $sale): JsonResponse
+    {
+        abort_unless($this->demoPaymentsEnabled(), 404);
+        abort_unless(
+            $sale->usuario_id === $request->user()->id || $request->user()->rol === "Administrador",
+            403
+        );
+
+        $datos = $request->validate([
+            "resultado" => ["required", Rule::in(["aprobado", "rechazado"])],
+        ]);
+
+        $venta = DB::transaction(function () use ($datos, $sale): Sale {
+            $venta = Sale::query()->lockForUpdate()->findOrFail($sale->id);
+            abort_unless($venta->estado_pago === "pendiente", 409, "Este pedido ya tiene un resultado de pago.");
+
+            foreach ($venta->details()->get() as $detail) {
+                Product::query()
+                    ->whereKey($detail->producto_id)
+                    ->lockForUpdate()
+                    ->firstOrFail()
+                    ->increment("stock", $detail->cantidad);
+            }
+
+            $venta->update([
+                "estado_pago" => $datos["resultado"] === "aprobado"
+                    ? "demo_aprobado"
+                    : "demo_rechazado",
+                "pago_id" => "DEMO-" . $venta->id,
+            ]);
+
+            return $venta->fresh()->load("details.product");
+        }, attempts: 3);
+
+        return response()->json([
+            "mensaje" => "Resultado simulado guardado. No hubo cobro ni cambio neto de inventario.",
+            "venta" => $venta,
+        ]);
     }
 
     public function confirmPayment(Request $request, Sale $sale): JsonResponse
@@ -338,6 +387,15 @@ class SaleController extends Controller
             ]);
         }
 
+        if (in_array($sale->estado_pago, ["demo_aprobado", "demo_rechazado"], true)) {
+            $sale->update(["estado_pago" => "cancelado"]);
+
+            return response()->json([
+                "mensaje" => "Pedido de demostración cancelado. No hubo cobro ni cambio de inventario.",
+                "venta" => $sale->fresh(),
+            ]);
+        }
+
         $this->releaseInventory($sale, "cancelado");
 
         return response()->json([
@@ -370,6 +428,12 @@ class SaleController extends Controller
         }
 
         $sale->update(["pago_id" => $paymentId]);
+    }
+
+    private function demoPaymentsEnabled(): bool
+    {
+        return app()->environment(["local", "testing"])
+            && (bool) config("services.mercadopago.demo_payments");
     }
 
     private function releaseInventory(Sale $sale, string $paymentStatus, ?string $paymentId = null): void

@@ -500,8 +500,8 @@ function normalizarTexto(valor) {
 }
 
 function mostrarCalculadoraIMC() {
-    abrirModal("Calculadora de IMC", `
-        <p>Calcula una referencia general para adultos y explora los productos disponibles en el catálogo.</p>
+    abrirModal("Calculadora IMC y guía de suplementos", `
+        <p>Calcula una referencia general para adultos y recibe una orientación opcional según el resultado y tu objetivo. Puedes cambiar la meta antes de ver los productos.</p>
         <form id="imcForm" class="api-form">
             <label for="imcAge">Edad (años, solo adultos)</label>
             <input id="imcAge" name="edad" type="number" min="18" max="120" step="1" required>
@@ -509,11 +509,18 @@ function mostrarCalculadoraIMC() {
             <input id="imcWeight" name="peso" type="number" min="20" max="300" step="0.1" inputmode="decimal" required>
             <label for="imcHeight">Estatura (cm)</label>
             <input id="imcHeight" name="estatura" type="number" min="100" max="250" step="0.1" inputmode="decimal" required>
-            <button type="submit">Calcular y ver productos disponibles</button>
+            <label for="supplementGoal">¿Cuál es tu objetivo?</label>
+            <select id="supplementGoal" name="objetivo">
+                <option value="segun_imc">Sugerir una meta según mi IMC</option>
+                <option value="subir_masa">Subir masa muscular</option>
+                <option value="bajar_grasa">Bajar grasa</option>
+                <option value="explorar">Solo quiero explorar</option>
+            </select>
+            <button type="submit">Calcular y ver mi orientación</button>
             <p id="imcMessage" class="api-message" role="status" aria-live="polite"></p>
         </form>
         <div id="imcResults" aria-live="polite"></div>
-        <p class="recommendation-disclaimer">El IMC es una referencia general, no diagnostica tu salud ni determina qué suplemento debes consumir. Las necesidades dependen de cada persona. Revisa ingredientes y consulta a un profesional de salud antes de cambiar tu alimentación o usar suplementos. Para menores de 18 años se requiere una evaluación distinta.</p>
+        <p class="recommendation-disclaimer">La orientación es general, no diagnostica ni reemplaza a un profesional. El IMC por sí solo no determina qué suplemento necesitas. Ningún producto garantiza subir masa muscular o bajar grasa. Las sugerencias son opcionales, no hay obligación de comprar, y puedes revisar ingredientes y advertencias. Para menores de 18 años se requiere una evaluación distinta.</p>
     `);
 }
 
@@ -522,6 +529,7 @@ async function calcularIMCYMostrarProductos(formulario) {
     const edad = Number(datos.get("edad"));
     const peso = Number(datos.get("peso"));
     const estatura = Number(datos.get("estatura"));
+    const objetivo = String(datos.get("objetivo") || "explorar");
     const mensaje = document.getElementById("imcMessage");
     const resultados = document.getElementById("imcResults");
     const boton = formulario.querySelector("button[type='submit']");
@@ -540,21 +548,44 @@ async function calcularIMCYMostrarProductos(formulario) {
         }
 
         const imc = peso / ((estatura / 100) ** 2);
-        const interpretacion = imc < 18.5
-            ? "Por debajo del intervalo de referencia para adultos."
+        const categoriaIMC = imc < 18.5
+            ? "bajo"
             : imc < 25
-                ? "Dentro del intervalo de referencia para adultos."
-                : "Por encima del intervalo de referencia para adultos.";
+                ? "rango"
+                : "alto";
+        const interpretacion = categoriaIMC === "bajo"
+            ? "IMC bajo respecto al intervalo de referencia para adultos."
+            : categoriaIMC === "rango"
+                ? "IMC dentro del intervalo de referencia para adultos."
+                : "IMC por encima del intervalo de referencia para adultos.";
+        const objetivoFinal = objetivo === "segun_imc"
+            ? categoriaIMC === "bajo"
+                ? "subir_masa"
+                : categoriaIMC === "alto"
+                    ? "bajar_grasa"
+                    : "explorar"
+            : objetivo;
+        const orientacionIMC = categoriaIMC === "bajo"
+            ? "Este resultado está por debajo del intervalo de referencia. El IMC no indica por sí solo por qué ni qué suplemento necesitas; consulta a un profesional, especialmente si has perdido peso sin proponértelo."
+            : categoriaIMC === "alto"
+                ? "Este resultado está por encima del intervalo de referencia. El IMC no mide directamente la grasa corporal ni define por sí solo un plan para bajar de peso; si ese es tu objetivo, busca orientación profesional."
+                : "Este resultado está dentro del intervalo de referencia para adultos. El IMC no indica que necesites suplementos.";
+        const objetivoTexto = {
+            subir_masa: "subir masa muscular",
+            bajar_grasa: "bajar grasa",
+            explorar: "explorar productos"
+        }[objetivoFinal] || "explorar productos";
 
         resultados.innerHTML = `
             <section class="imc-result">
                 <h3>El IMC de la persona es ${imc.toFixed(1)}</h3>
                 <p class="imc-formula">${peso.toFixed(1)} kg ÷ (${(estatura / 100).toFixed(2)} m × ${(estatura / 100).toFixed(2)} m) = ${imc.toFixed(1)}</p>
                 <p>${interpretacion}</p>
-                <p>Este resultado no es un diagnóstico y no se usa para escoger suplementos.</p>
+                <p>${orientacionIMC}</p>
+                <p>Objetivo para esta orientación: <strong>${objetivoTexto}</strong>. La sugerencia es opcional y no hay obligación de comprar.</p>
             </section>
             <section id="imcProductResults" class="imc-products">
-                <h3>Productos disponibles para explorar</h3>
+                <h3>Sugerencias opcionales</h3>
                 <p>Consultando el catálogo...</p>
             </section>
         `;
@@ -564,28 +595,58 @@ async function calcularIMCYMostrarProductos(formulario) {
             const respuesta = await apiRequest("/productos");
             const productos = (respuesta.datos || []).filter((producto) => Number(producto.stock) > 0);
             const contenedor = document.getElementById("imcProductResults");
+            const sugerencias = objetivoFinal === "subir_masa"
+                ? productos
+                    .map((producto) => ({
+                        producto,
+                        texto: normalizarTexto(`${producto.nombre} ${producto.descripcion}`)
+                    }))
+                    .filter((resultado) =>
+                        ["proteina", "whey", "suero", "creatina"].some((termino) =>
+                            resultado.texto.includes(termino)
+                        )
+                    )
+                    .slice(0, 3)
+                    .map((resultado) => resultado.producto)
+                : objetivoFinal === "explorar"
+                    ? productos.slice(0, 3)
+                    : [];
+            const encabezado = objetivoFinal === "bajar_grasa"
+                ? "Orientación para bajar grasa"
+                : objetivoFinal === "subir_masa"
+                    ? "Opciones que puedes explorar para acompañar tu objetivo"
+                    : "Productos disponibles para explorar";
+            const mensajeSugerencias = objetivoFinal === "bajar_grasa"
+                ? "No recomendamos un suplemento para bajar grasa basándonos solo en el IMC. Los productos de esta tienda no son tratamientos para bajar de peso; consulta a un profesional para un plan adecuado."
+                : objetivoFinal === "subir_masa"
+                    ? sugerencias.length
+                        ? "Estas son opciones de suplementos deportivos del catálogo, no un plan para ganar músculo. No producen resultados por sí solas: revisa sus etiquetas y consulta a un profesional para saber si son apropiadas para ti."
+                        : "No encontramos opciones relacionadas disponibles en el catálogo. Puedes revisar todos los productos."
+                    : "Estas son algunas opciones disponibles. El IMC no indica que debas consumir suplementos.";
             contenedor.innerHTML = `
-                <h3>Productos disponibles para explorar</h3>
-                <p>El IMC no recomienda productos. Revisa cada descripción e ingredientes y elige según tus propias necesidades.</p>
-                ${productos.length ? `
+                <h3>${encabezado}</h3>
+                <p>${mensajeSugerencias}</p>
+                ${sugerencias.length ? `
                     <div class="cards-grid">
-                        ${productos.map((producto) => `
+                        ${sugerencias.map((producto) => `
                             <article class="card">
                                 ${imagenProductoHTML(producto)}
                                 <h4>${escaparHTML(producto.nombre)}</h4>
                                 <p>${escaparHTML(producto.descripcion)}</p>
-                                <p>${formatearPrecio(Number(producto.precio))} · Stock: ${Number(producto.stock)}</p>
+                                <p>${formatearPrecio(Number(producto.precio))}</p>
                                 <button type="button" onclick="agregarCarrito(${Number(producto.id)})">Agregar al carrito</button>
                             </article>
                         `).join("")}
                     </div>
-                ` : "<p>En este momento no hay productos disponibles.</p>"}
-                <button type="button" class="imc-catalog-button" onclick="mostrarProductos()">Buscar en todo el catálogo</button>
+                ` : `<p>${productos.length
+                    ? "No hay coincidencias para esta selección; puedes revisar todo el catálogo."
+                    : "En este momento no hay productos disponibles."}</p>`}
+                <button type="button" class="imc-catalog-button" onclick="mostrarProductos()">Ver todo el catálogo sin compromiso</button>
             `;
         } catch (error) {
             console.error("No fue posible consultar productos disponibles:", error);
             document.getElementById("imcProductResults").innerHTML = `
-                <h3>Productos disponibles</h3>
+                <h3>Sugerencias de productos</h3>
                 <p class="api-message">${escaparHTML(mensajeError(error))}</p>
                 <button type="button" class="imc-catalog-button" onclick="mostrarProductos()">Reintentar en el catálogo</button>
             `;
@@ -707,7 +768,9 @@ function mostrarVentas() {
                 <p>Productos: ${formatearPrecio(subtotal)}</p>
                 <p>Envío: ${formatearPrecio(costoEnvio)}</p>
                 <p class="carrito-total">Total: ${formatearPrecio(total)}</p>
-                <p>El pago se procesará en el entorno de prueba de Mercado Pago. El inventario se reserva mientras completas el pago.</p>
+                <p>${configuracion.modo_demo
+                    ? "<strong>Demostración local:</strong> no se conectará con Mercado Pago, no habrá cobros y el inventario no tendrá cambios netos."
+                    : "El pago se procesará en el entorno de prueba de Mercado Pago. El inventario se reserva mientras completas el pago."}</p>
                 <form id="checkoutForm" class="api-form">
                     <h3>Datos de envío</h3>
                     <label>Dirección<input name="direccion_envio" maxlength="255" autocomplete="street-address" required></label>
@@ -715,7 +778,7 @@ function mostrarVentas() {
                     <label>Departamento<input name="departamento_envio" maxlength="100" autocomplete="address-level1" required></label>
                     <label>Teléfono de contacto<input name="telefono_envio" type="tel" maxlength="30" autocomplete="tel" required></label>
                     <p class="api-message" role="status" id="saleMessage"></p>
-                    <button type="submit">Continuar a Mercado Pago</button>
+                    <button type="submit">${configuracion.modo_demo ? "Crear pedido de demostración" : "Continuar a Mercado Pago"}</button>
                 </form>
             `);
         })
@@ -765,6 +828,26 @@ async function comprar(formulario) {
                 }))
             })
         });
+
+        if (resultado.modo_demo === true) {
+            const aprobado = window.confirm(
+                "MODO DEMOSTRACIÓN LOCAL\n\nAceptar: simular pago aprobado.\nCancelar: simular pago rechazado.\n\nNo se realizará ningún cobro real."
+            );
+            const simulacion = await apiRequest(`/ventas/${resultado.venta.id}/pago/demo`, {
+                method: "POST",
+                body: JSON.stringify({ resultado: aprobado ? "aprobado" : "rechazado" })
+            });
+
+            if (aprobado) {
+                carrito = [];
+                guardarCarrito();
+                mensaje.textContent = `Pedido #${simulacion.venta.id}: pago aprobado solo para demostración. No hubo cobro y el inventario no cambió.`;
+            } else {
+                mensaje.textContent = `Pedido #${simulacion.venta.id}: rechazo simulado. No hubo cobro y el inventario no cambió. Puedes intentar nuevamente.`;
+            }
+            boton.disabled = false;
+            return;
+        }
 
         const urlPago = new URL(resultado.url_pago);
         if (
@@ -880,8 +963,11 @@ async function actualizarEstadoEnvio(ventaId, estado) {
     }
 }
 
-async function cancelarPedido(ventaId) {
-    if (!confirm(`Verifica primero en Mercado Pago que el pedido #${ventaId} no se haya pagado. ¿Cancelar y liberar el inventario reservado?`)) {
+async function cancelarPedido(ventaId, esDemo = false) {
+    const mensajeConfirmacion = esDemo
+        ? `¿Retirar el pedido de demostración #${ventaId}? No hubo cobro ni cambio de inventario.`
+        : `Verifica primero en Mercado Pago que el pedido #${ventaId} no se haya pagado. ¿Cancelar y liberar el inventario reservado?`;
+    if (!confirm(mensajeConfirmacion)) {
         return;
     }
     try {
@@ -1089,6 +1175,8 @@ async function mostrarReportes() {
                         </label>
                     ` : venta.estado_pago === "pendiente" ? `
                         <button type="button" onclick="cancelarPedido(${Number(venta.id)})">Cancelar y liberar inventario</button>
+                    ` : ["demo_aprobado", "demo_rechazado"].includes(venta.estado_pago) ? `
+                        <button type="button" onclick="cancelarPedido(${Number(venta.id)}, true)">Retirar pedido de demostración</button>
                     ` : ""}
                 </div>
             </article>
@@ -1097,7 +1185,7 @@ async function mostrarReportes() {
         lista.innerHTML = `
             <p>Pedidos registrados: <strong>${ventas.length}</strong></p>
             <p>Total de pagos aprobados: <strong>${formatearPrecio(totalAprobado)}</strong></p>
-            <p>Antes de cancelar un pedido, verifica en Mercado Pago que no haya sido pagado. Los pedidos pendientes reservan existencias.</p>
+            <p>Antes de cancelar un pedido pendiente, verifica en Mercado Pago que no haya sido pagado. Los pedidos de demostración están identificados y no cambian el inventario.</p>
             ${filas || "<p>Aún no hay ventas registradas.</p>"}
         `;
     } catch (error) {

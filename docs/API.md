@@ -16,7 +16,7 @@ Content-Type: application/json
 
 | Método | Ruta | Función |
 |---|---|---|
-| `GET` | `/api/configuracion/checkout` | Consultar costo de envío configurado y moneda. |
+| `GET` | `/api/configuracion/checkout` | Consultar costo de envío, moneda y si la demostración local está activa. |
 | `GET` | `/api/productos/destacados` | Consultar hasta ocho productos disponibles, primero los elegidos como destacados y luego las novedades. |
 | `POST` | `/api/auth/login` | Iniciar sesión con correo y contraseña. Límite: 5 intentos por minuto; responde `403` si la cuenta está bloqueada. |
 | `POST` | `/api/auth/register` | Crear una cuenta de cliente e iniciar sesión. Límite: 3 intentos por minuto. |
@@ -26,7 +26,7 @@ Content-Type: application/json
 
 El catálogo web permite buscar sin distinguir mayúsculas ni tildes por nombre y descripción, filtrar por precio y disponibilidad, y ordenar por fecha, precio o nombre. Estos filtros se aplican en el navegador sobre los productos recibidos de la API; no requieren cambios de base de datos.
 
-La calculadora IMC del navegador está destinada a adultos: muestra el valor calculado con peso y estatura, la operación aplicada y una interpretación general. El resultado no es diagnóstico ni determina qué producto consumir; la calculadora no guarda el peso, la estatura ni el resultado. La lista de productos disponibles es independiente del IMC.
+La calculadora IMC del navegador está destinada a adultos: muestra el valor calculado con peso y estatura, la operación aplicada y una categoría descriptiva (bajo, dentro o por encima del intervalo de referencia). Sugiere inicialmente subir masa muscular si el IMC está bajo, explorar el catálogo si está dentro del intervalo, y orientación profesional si está por encima y se busca bajar grasa. El usuario puede cambiar el objetivo a subir masa muscular, bajar grasa o solo explorar. Para subir masa muscular, muestra proteína Whey/creatina disponibles como opciones del catálogo; no promete resultados. No recomienda un producto para bajar de peso basándose en el IMC. La categoría no es un diagnóstico ni determina qué suplemento necesita una persona. El navegador no guarda el peso, la estatura ni el resultado. Las sugerencias no garantizan idoneidad y no agregan productos al carrito: el cliente decide si desea hacerlo, sin compromiso de compra.
 
 Solicitud de registro:
 
@@ -62,7 +62,8 @@ La respuesta incluye `token`, `token_type` y `usuario`. El navegador conserva el
 | `PUT` | `/api/auth/profile` | Actualizar nombre/teléfono o solicitar cambio de correo; requiere contraseña actual. El correo nuevo se activa al confirmar el enlace firmado enviado por SMTP. |
 | `PUT` | `/api/auth/password` | Cambiar la contraseña; requiere la actual y confirmación de la nueva. Revoca las sesiones y pide iniciar de nuevo. |
 | `PUT` | `/api/auth/recomendaciones` | Dar o retirar consentimiento para recomendaciones por correo. |
-| `POST` | `/api/ventas` | Crear pedido con dirección, reservar inventario y crear preferencia en Mercado Pago. |
+| `POST` | `/api/ventas` | Crear pedido y reservar inventario; usa Mercado Pago sandbox o la demostración local explícita. |
+| `POST` | `/api/ventas/{id}/pago/demo` | Simular aprobación/rechazo sin cobro; solo local/testing con la opción activada. |
 | `POST` | `/api/ventas/{id}/pago/confirmar` | Verificar el pago consultando la API de Mercado Pago. |
 | `POST` | `/api/ventas/{id}/pago/actualizar` | Volver a consultar un pago pendiente registrado. |
 | `GET` | `/api/mis-ventas` | Consultar el historial propio con fecha, productos, cantidades, valores y estados de pago/envío. |
@@ -81,7 +82,9 @@ El cuerpo de un pedido requiere:
 }
 ```
 
-El servidor vuelve a consultar precios y stock, calcula el envío desde `SUPLEMENTOR_DELIVERY_FEE`, reserva existencias y crea una preferencia de Checkout Pro. La respuesta `201` contiene la venta y `url_pago`; la interfaz redirige al sitio hospedado de Mercado Pago. La tarjeta nunca se captura en Suplementor. Para confirmar un pago, el servidor consulta directamente a Mercado Pago y valida el identificador, referencia, moneda y monto. Los pedidos rechazados o cancelados liberan la reserva; las reservas pendientes pueden cancelarse desde reportes. En entorno local esto es un flujo sandbox, no una confirmación por webhook.
+El servidor vuelve a consultar precios y stock, calcula el envío desde `SUPLEMENTOR_DELIVERY_FEE`, reserva existencias y crea una preferencia de Checkout Pro. Con credenciales de prueba válidas, la respuesta `201` contiene la venta y `url_pago`; la interfaz redirige al sitio hospedado de Mercado Pago. La tarjeta nunca se captura en Suplementor. Para confirmar un pago, el servidor consulta directamente a Mercado Pago y valida el identificador, referencia, moneda y monto. Los pedidos rechazados o cancelados liberan la reserva; las reservas pendientes pueden cancelarse desde reportes.
+
+Como alternativa para una presentación sin credenciales, se puede activar `SUPLEMENTOR_DEMO_PAYMENTS=true` en `.env`. Solo funciona cuando `APP_ENV` es `local` o `testing`; `/configuracion/checkout` informa `modo_demo: true` y la interfaz permite simular aprobación o rechazo. Los pedidos quedan identificados como `demo_aprobado`/`demo_rechazado` y con un identificador `DEMO-`; no se llama a Mercado Pago, no hay cobro, y el inventario vuelve a su cantidad previa. El modo está apagado por defecto y no puede activarse fuera de esos entornos. Para volver al sandbox real, configura `SUPLEMENTOR_DEMO_PAYMENTS=false`, usa credenciales `TEST-` y `MERCADOPAGO_SANDBOX=true`.
 
 ### Rutas exclusivas para administradores
 

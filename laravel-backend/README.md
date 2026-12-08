@@ -94,6 +94,16 @@ No compartas estos valores por chat ni los agregues al repositorio. Deben ir ún
 
 Mercado Pago puede exigir URL de retorno pública/HTTPS según el estado de la cuenta y su configuración. Para probar retornos desde otro equipo o una cuenta restringida, configura `FRONTEND_URL` con una URL HTTPS accesible que sirva esta página. No expongas credenciales de prueba ni de producción.
 
+### Demostración local sin credenciales
+
+Para mostrar el recorrido de compra sin configurar Mercado Pago, activa únicamente en `laravel-backend/.env`:
+
+```dotenv
+SUPLEMENTOR_DEMO_PAYMENTS=true
+```
+
+El modo requiere `APP_ENV=local` o `APP_ENV=testing`; está apagado por defecto y la API lo rechaza en otros entornos. Al comprar, el navegador ofrece simular aprobación o rechazo. Los pedidos aparecen marcados como `demo_aprobado` o `demo_rechazado`, con referencia `DEMO-`; no se contacta a Mercado Pago, no se cobra y el inventario vuelve a la cantidad previa. Los pedidos simulados no se pueden despachar como pagos reales. Para volver a usar Mercado Pago sandbox, cambia la opción a `false`, configura el token `TEST-` y conserva `MERCADOPAGO_SANDBOX=true`.
+
 ### Costo y seguimiento de envío
 
 Configura un valor numérico en pesos colombianos; por ejemplo:

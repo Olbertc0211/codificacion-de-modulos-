@@ -18,6 +18,8 @@ Route::get("/configuracion/checkout", function () {
     return response()->json([
         "costo_envio" => $costoEnvio,
         "moneda" => "COP",
+        "modo_demo" => app()->environment(["local", "testing"])
+            && (bool) config("services.mercadopago.demo_payments"),
     ]);
 });
 Route::post("/auth/login", [AuthController::class, "login"])
@@ -42,6 +44,8 @@ Route::middleware("auth:sanctum")->group(function (): void {
 
     Route::post("/ventas", [SaleController::class, "store"]);
     Route::get("/mis-ventas", [SaleController::class, "mine"]);
+    Route::post("/ventas/{sale}/pago/demo", [SaleController::class, "simulateDemoPayment"])
+        ->middleware("throttle:10,1");
     Route::post("/ventas/{sale}/pago/confirmar", [SaleController::class, "confirmPayment"])
         ->middleware("throttle:10,1");
     Route::post("/ventas/{sale}/pago/actualizar", [SaleController::class, "refreshPayment"])
