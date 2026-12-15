@@ -1,0 +1,289 @@
+{
+  "id": "43b5f4bc-88bf-47e3-a527-3104d87eb661",
+  "version": "2.0",
+  "name": "Suplementor - pruebas de interfaz",
+  "url": "http://localhost/suplementor/",
+  "tests": [
+    {
+      "id": "945157a0-3fcf-4431-b073-a9aa2030cc57",
+      "name": "FE-001 - Abrir catálogo",
+      "commands": [
+        {
+          "id": "f57e01b5-280a-47cb-8a46-6cb57282e6df",
+          "comment": "El catálogo requiere que Laravel esté activo y existan productos de prueba.",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "202c987e-ea2d-49ac-b589-11da1bc9a0a9",
+          "comment": "",
+          "command": "click",
+          "target": "css=.featured-catalog-link",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "8bb7e57d-b28b-46c1-8c46-da773e7e5a84",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "id=catalogSearch",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ea527f96-d126-4ded-a600-113e6df7c559",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=#productCatalogGrid .card",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "496b1164-b96e-4900-bd82-ac20e251cb17",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=tituloModal",
+          "targets": [],
+          "value": "Catálogo de productos"
+        },
+        {
+          "id": "d674abcc-1105-47fa-8bd0-1347784344f5",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=#productCatalogGrid .card",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "6f70769b-cb07-499a-8fb2-554ae72a0189",
+      "name": "FE-002 - Búsqueda sin coincidencias",
+      "commands": [
+        {
+          "id": "46e79787-5ac6-49e1-9cb8-55827d825cb0",
+          "comment": "",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6db27f76-68e9-49bc-8ab6-a69d9a1d75d2",
+          "comment": "",
+          "command": "click",
+          "target": "css=.featured-catalog-link",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "54606c22-8c7c-483e-9ab7-ce2c8a9ccc24",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "id=catalogSearch",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4ad19462-fdf5-4bab-9d6f-21513d78ce4a",
+          "comment": "",
+          "command": "type",
+          "target": "id=catalogSearch",
+          "targets": [],
+          "value": "prueba-sin-coincidencias-xyz-9f31"
+        },
+        {
+          "id": "821b2d8e-2882-4c0a-a890-98499055951a",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=#productCatalogGrid",
+          "targets": [],
+          "value": "No hay productos que coincidan con la búsqueda y los filtros."
+        }
+      ]
+    },
+    {
+      "id": "6b957b16-4291-4ad0-8040-ae0570034045",
+      "name": "FE-003 - Rango de precios inválido",
+      "commands": [
+        {
+          "id": "19f0274c-c22b-4109-a98c-8a8f3d850e5d",
+          "comment": "",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "943f36bc-bf39-4c63-893d-a2919116acfe",
+          "comment": "",
+          "command": "click",
+          "target": "css=.featured-catalog-link",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "181dff4e-d119-4966-8fbf-1e0290f9f42b",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "id=catalogMinPrice",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "5cebb433-f6f7-4401-a373-bb2340a56072",
+          "comment": "",
+          "command": "type",
+          "target": "id=catalogMinPrice",
+          "targets": [],
+          "value": "300000"
+        },
+        {
+          "id": "a923e0ec-f324-4d08-9b15-b43fbda20750",
+          "comment": "",
+          "command": "type",
+          "target": "id=catalogMaxPrice",
+          "targets": [],
+          "value": "100000"
+        },
+        {
+          "id": "5e8a4c30-1cc6-4680-b2b9-7ea0dccb6a95",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=catalogFilterStatus",
+          "targets": [],
+          "value": "El precio mínimo no puede superar el precio máximo."
+        }
+      ]
+    },
+    {
+      "id": "5e56e23b-4bfc-4baa-90f0-abfa39fad5c0",
+      "name": "FE-004 - Consulta pública de inventario",
+      "commands": [
+        {
+          "id": "3c5a4538-4500-4809-9570-8d18c6b55332",
+          "comment": "",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f380223c-bae7-48f0-a133-e72df9e2bfa8",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//h3[normalize-space(.)='Inventario']/ancestor::div[contains(@class,'box')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "7de53f88-6e62-4952-a1dc-4bc365df14dd",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//p[contains(., 'Unidades disponibles:')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "60a3c4ea-7834-44df-bb7e-b8a081a9db17",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=tituloModal",
+          "targets": [],
+          "value": "Inventario"
+        }
+      ]
+    },
+    {
+      "id": "194e920c-4c85-4253-8c9b-99e9a324dc94",
+      "name": "FE-005 - Solicitar sesión para agregar al carrito",
+      "commands": [
+        {
+          "id": "ef4b1f51-7011-4698-a201-1d3bb7e8ce9a",
+          "comment": "Ejecutar en un navegador de prueba sin una sesión iniciada.",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "20a6808a-73d2-48e1-b664-78a2682616a6",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=#featuredProducts button",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d2bd987c-e05f-4820-afcb-f75485b083b7",
+          "comment": "",
+          "command": "click",
+          "target": "css=#featuredProducts button",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "8ae499cf-9302-47a8-88d5-271091db187d",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "id=loginModal",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "e3fd21ec-2094-44ee-8f02-ef2072aa57e0",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=loginMessage",
+          "targets": [],
+          "value": "Inicia sesión para agregar productos al carrito."
+        }
+      ]
+    },
+    {
+      "id": "51285aeb-087d-4432-a4d8-04eb607df6d2",
+      "name": "FE-006 - Reportes ocultos para visitantes",
+      "commands": [
+        {
+          "id": "18a46fde-1708-4ed8-91af-a6379892f4b9",
+          "comment": "",
+          "command": "open",
+          "target": "/index.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a3f77e1f-195f-4b0d-85e9-ab11fa21c89e",
+          "comment": "La precondición es ejecutar en un perfil sin sesión activa.",
+          "command": "assertNotVisible",
+          "target": "id=reportsLink",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "1fa40c79-fdfc-4da9-bf15-9c2a812b248d",
+      "name": "Suplementor - pruebas de interfaz",
+      "persistSession": false,
+      "parallel": false,
+      "timeout": 300,
+      "tests": [
+        "945157a0-3fcf-4431-b073-a9aa2030cc57",
+        "6f70769b-cb07-499a-8fb2-554ae72a0189",
+        "6b957b16-4291-4ad0-8040-ae0570034045",
+        "5e56e23b-4bfc-4baa-90f0-abfa39fad5c0",
+        "194e920c-4c85-4253-8c9b-99e9a324dc94",
+        "51285aeb-087d-4432-a4d8-04eb607df6d2"
+      ]
+    }
+  ],
+  "urls": [
+    "http://localhost/suplementor/"
+  ],
+  "plugins": []
+}

@@ -364,7 +364,8 @@ async function mostrarProductos() {
                 <label>Descripción<input name="descripcion" maxlength="255" required></label>
                 <label>Precio<input name="precio" type="number" min="0" step="0.01" required></label>
                 <label>Stock inicial<input name="stock" type="number" min="0" step="1" required></label>
-                <label>Foto del producto (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>
+                <label>Foto del producto (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" data-product-image-input></label>
+                <img class="product-image product-image-preview" data-product-image-preview alt="Vista previa de la foto del producto" hidden>
                 <label class="consent-field"><input name="destacado" type="checkbox" value="1"> Mostrar en destacados del inicio</label>
                 <button type="submit">Guardar producto</button>
                 <p class="api-message" role="status"></p>
@@ -480,7 +481,8 @@ function construirTarjetasCatalogo(lista) {
                         <label>Precio<input name="precio" type="number" min="0" step="0.01" value="${producto.precio}" required></label>
                         <label>Stock<input name="stock" type="number" min="0" step="1" value="${producto.stock}" required></label>
                         ${producto.imagen_path ? `${imagenProductoHTML(producto)}<label class="consent-field"><input name="eliminar_imagen" type="checkbox" value="1"> Quitar imagen actual</label>` : ""}
-                        <label>Subir nueva imagen (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>
+                        <label>Subir nueva imagen (JPG, PNG o WEBP, máximo 5 MB)<input name="imagen" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" data-product-image-input></label>
+                        <img class="product-image product-image-preview" data-product-image-preview alt="Vista previa de la nueva foto del producto" hidden>
                         <label class="consent-field"><input name="destacado" type="checkbox" value="1"${producto.destacado ? " checked" : ""}> Mostrar en destacados del inicio</label>
                         <button type="submit">Actualizar</button>
                         <button type="button" class="btn-close" onclick="eliminarProducto(${producto.id})">Eliminar</button>
@@ -1374,9 +1376,11 @@ async function manejarFormularioAPI(evento) {
             await mostrarProductos();
             await mostrarDestacadosInicio();
         } else if (formulario.classList.contains("product-edit-form")) {
+            const datosProducto = datosFormularioProducto(formulario);
+            datosProducto.set("_method", "PUT");
             await apiRequest(`/productos/${formulario.dataset.productId}`, {
-                method: "PUT",
-                body: datosFormularioProducto(formulario)
+                method: "POST",
+                body: datosProducto
             });
             await mostrarProductos();
             await mostrarDestacadosInicio();
@@ -1411,6 +1415,35 @@ document.addEventListener("keydown", (evento) => {
     if (evento.key === "Escape") {
         cerrarModalActivo();
     }
+});
+
+document.addEventListener("change", (evento) => {
+    const entrada = evento.target;
+    if (!(entrada instanceof HTMLInputElement) || !entrada.matches("[data-product-image-input]")) {
+        return;
+    }
+
+    const vistaPrevia = entrada.form?.querySelector("[data-product-image-preview]");
+    const archivo = entrada.files?.[0];
+    if (!vistaPrevia || !archivo) {
+        return;
+    }
+
+    const urlAnterior = vistaPrevia.dataset.objectUrl;
+    if (urlAnterior) {
+        URL.revokeObjectURL(urlAnterior);
+    }
+
+    const urlNueva = URL.createObjectURL(archivo);
+    vistaPrevia.dataset.objectUrl = urlNueva;
+    vistaPrevia.src = urlNueva;
+    vistaPrevia.hidden = false;
+    vistaPrevia.addEventListener("load", () => {
+        URL.revokeObjectURL(urlNueva);
+        if (vistaPrevia.dataset.objectUrl === urlNueva) {
+            delete vistaPrevia.dataset.objectUrl;
+        }
+    }, { once: true });
 });
 
 document.addEventListener("click", (evento) => {

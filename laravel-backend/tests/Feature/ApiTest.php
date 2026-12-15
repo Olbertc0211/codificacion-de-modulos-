@@ -525,7 +525,8 @@ class ApiTest extends TestCase
         ]);
 
         $this->actingAs($administrator, "sanctum")
-            ->put("/api/productos/{$productoId}", [
+            ->post("/api/productos/{$productoId}", [
+                "_method" => "PUT",
                 "nombre" => "Proteína actualizada",
                 "descripcion" => "Nueva foto y texto",
                 "precio" => "125000",

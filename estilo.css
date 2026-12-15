@@ -951,6 +951,17 @@ body{
     margin-bottom:12px;
 }
 
+.product-image-preview{
+    width:min(100%, 240px);
+    height:160px;
+    object-fit:contain;
+    background:#222;
+}
+
+.product-image-preview[hidden]{
+    display:none;
+}
+
 .product-image-empty{
     display:grid;
     place-items:center;

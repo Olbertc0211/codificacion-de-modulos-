@@ -51,7 +51,9 @@ suplementor/
 └── docs/
     ├── API.md              # Referencia de endpoints
     ├── ARQUITECTURA.md     # Estructura actual y propuesta de evolución
-    └── ENTREGA-PROFESOR.md # Síntesis formal del trabajo
+    ├── ENTREGA-PROFESOR.md # Síntesis formal del trabajo
+    ├── PRUEBAS-FRONTEND.md # Casos de prueba y ambiente de ejecución
+    └── suplementor-front-end.side # Suite importable en Selenium IDE
 ```
 
 ## API
@@ -86,3 +88,11 @@ git diff --cached --check
 ```
 
 Cada integrante debe registrar únicamente los cambios que haya realizado. No se deben atribuir aportes a otras personas ni compartir credenciales reales en el repositorio.
+
+## Pruebas
+
+Para ejecutar las pruebas de la API, desde `laravel-backend/` ejecuta `php artisan test`. PHPUnit usa SQLite en memoria según `phpunit.xml`. Para recorrer la interfaz, importa `docs/suplementor-front-end.side` en Selenium IDE con Apache y Laravel activos; los casos administrativos pendientes requieren una cuenta y datos de prueba aislados. Los resultados y precondiciones están en [`docs/PRUEBAS-FRONTEND.md`](docs/PRUEBAS-FRONTEND.md).
+
+## Fotos de productos
+
+Inicia sesión con una cuenta administradora y abre **Productos** → **Ver catálogo**. En **Agregar producto**, selecciona una imagen JPG, PNG o WEBP de hasta 5 MB; se mostrará una vista previa antes de guardar. Para cambiar una foto, selecciona una nueva en el formulario del producto y pulsa **Actualizar**. También puedes marcar **Quitar imagen actual** para eliminarla. El backend valida tipo y tamaño, guarda la imagen en `laravel-backend/storage/app/public/productos` y la publica mediante el enlace `laravel-backend/public/storage`; crea ese enlace una vez con `php artisan storage:link` si aún no existe. Solo administradores pueden cargar, reemplazar o quitar imágenes.

@@ -45,3 +45,5 @@ Para ejecutar el conjunto en otro equipo, instala PHP 8.3+ y Composer, crea `sup
 - Campos y permisos descritos de acuerdo con el comportamiento actual.
 - No se registran credenciales personales en los documentos.
 - Los cambios colaborativos deben quedar reflejados en commits reales de cada integrante.
+
+
